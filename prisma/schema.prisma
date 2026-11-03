@@ -1,0 +1,358 @@
+// ==============================================================================
+// CasaFarma - Schema de Banco de Dados (Prisma ORM & PostgreSQL)
+// Marketplace Regulado de Medicamentos e Saúde em Angola
+// Arquitetura: Multi-Role, Multi-Vendor, Compliance MINSA/ARMED
+// ==============================================================================
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["fullTextSearchPostgres"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ------------------------------------------------------------------------------
+// ENUMS DO DOMÍNIO
+// ------------------------------------------------------------------------------
+
+enum Role {
+  CUSTOMER
+  PHARMACY_OWNER
+  ADMIN
+}
+
+enum VerificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT                   // Aguardando confirmação do pagamento
+  AWAITING_PRESCRIPTION_VALIDATION  // Pedido retido para validação da receita pelo farmacêutico
+  PROCESSING                        // Farmácia separando os medicamentos
+  READY_FOR_PICKUP                  // Disponível para levantamento no balcão da farmácia
+  OUT_FOR_DELIVERY                  // Em rota de entrega (estafeta/motoboy)
+  DELIVERED                         // Pedido entregue ao utente
+  CANCELLED                         // Pedido cancelado (estoque, receita rejeitada, etc.)
+  REFUNDED                          // Reembolsado ao cliente
+}
+
+enum PrescriptionStatus {
+  NOT_REQUIRED        // Pedido contém apenas produtos de venda livre (MIP / OTC)
+  PENDING_VALIDATION  // Receita submetida, aguardando análise do Farmacêutico RT
+  APPROVED            // Receita validada e carimbada digitalmente pelo RT
+  REJECTED            // Receita ilegível, vencida ou não em conformidade com o MINSA
+}
+
+enum PaymentMethod {
+  MULTICAIXA_EXPRESS  // MCX Express (GPO / EMIS)
+  BANK_TRANSFER       // Transferência bancária (com envio de comprovativo)
+  CASH_ON_DELIVERY    // Pagamento presencial na entrega / levantamento
+}
+
+enum PaymentStatus {
+  PENDING
+  CONFIRMED
+  FAILED
+  REFUNDED
+}
+
+enum DeliveryType {
+  HOME_DELIVERY       // Entrega ao domicílio
+  STORE_PICKUP        // Levantamento presencial na farmácia
+}
+
+// ------------------------------------------------------------------------------
+// 1. SISTEMA DE GESTÃO DE USUÁRIOS (MULTI-ROLE)
+// ------------------------------------------------------------------------------
+
+model User {
+  id              String    @id @default(uuid())
+  email           String    @unique
+  passwordHash    String
+  fullName        String
+  
+  // Telefone no padrão de Angola: +244 seguido de 9 dígitos (ex: +244923456789)
+  phone           String
+  
+  // NIF (Número de Identificação Fiscal em Angola - 10 dígitos)
+  nif             String?   @unique
+  
+  role            Role      @default(CUSTOMER)
+  isActive        Boolean   @default(true)
+  emailVerifiedAt DateTime?
+
+  // Relacionamentos
+  addresses       Address[]
+  orders          Order[]           @relation("CustomerOrders")
+  cart            Cart?
+  
+  // Vínculo exclusivo se o usuário for PHARMACY_OWNER (1:1)
+  pharmacyProfile PharmacyProfile?
+
+  // Vínculo se o usuário for ADMIN e realizou aprovações regulatórias
+  inspectedPharmacies PharmacyProfile[] @relation("AdminVerifier")
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([role])
+  @@index([email])
+  @@index([phone])
+  @@map("users")
+}
+
+// Endereços de entrega estruturados conforme a divisão administrativa de Angola
+model Address {
+  id              String    @id @default(uuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Divisão Geopolítica de Angola
+  province        String    // Província (ex: Luanda, Benguela, Huambo, Huíla, etc.)
+  municipality    String    // Município (ex: Luanda, Belas, Talatona, Cazenga, Viana)
+  districtOrBairro String   // Distrito Urbano ou Bairro (ex: Maianga, Alvalade, Morro Bento)
+  street          String    // Rua / Avenida
+  buildingNumber  String?   // Número do prédio/residência
+  referencePoint  String    // Ponto de Referência (essencial para logística em Angola)
+  
+  // Coordenadas para geolocalização e cálculo de taxa de entrega
+  latitude        Float?
+  longitude       Float?
+
+  isDefault       Boolean   @default(false)
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([userId])
+  @@index([province, municipality])
+  @@map("addresses")
+}
+
+// ------------------------------------------------------------------------------
+// 2. SISTEMA DE VERIFICAÇÃO DE FARMÁCIAS / DISTRIBUIDORES
+// ------------------------------------------------------------------------------
+
+model PharmacyProfile {
+  id                    String              @id @default(uuid())
+  
+  // Vínculo com o utilizador proprietário (PHARMACY_OWNER)
+  userId                String              @unique
+  user                  User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  // Dados Cadastrais e Comerciais
+  tradeName             String              // Nome Comercial / Fantasia da Farmácia
+  legalName             String              // Denominação Social da Empresa
+  nif                   String              @unique // NIF da Sociedade Comercial / Farmácia
+  
+  // Documentos Regulatórios Obrigatórios em Angola
+  alvaraComercialNumber String              // Número do Alvará Comercial
+  alvaraComercialUrl    String              // URL segura do documento comprobatório
+  
+  licencaMinsaNumber    String              // Licença de Funcionamento emitida pelo MINSA / ARMED
+  licencaMinsaUrl       String              // URL segura da licença autenticada
+  
+  // Responsabilidade Técnica Farmacêutica (Normas do MINSA e OFA)
+  responsavelTecnico    String              // Nome completo do Farmacêutico RT
+  carteiraProfissional  String              // Carteira / Registo na Ordem dos Farmacêuticos de Angola (OFA)
+  
+  // Fluxo de Validação Regulatória
+  statusVerificacao     VerificationStatus  @default(PENDING)
+  rejectionReason       String?             // Motivo detalhado em caso de rejeição
+  verifiedAt            DateTime?           // Data/Hora em que o ADMIN aprovou ou rejeitou
+  verifiedById          String?             // ADMIN auditor responsável pela verificação
+  verifiedBy            User?               @relation("AdminVerifier", fields: [verifiedById], references: [id])
+
+  // Localização Física e Operacional da Farmácia
+  province              String
+  municipality          String
+  districtOrBairro      String
+  street                String
+  referencePoint        String
+  latitude              Float?
+  longitude             Float?
+  
+  // Contactos e Operação
+  contactPhone          String
+  contactEmail          String
+  isOpen                Boolean             @default(true)
+  deliveryFeeBase       Decimal             @default(0.00) @db.Decimal(12, 2) // Em Kwanzas (AOA)
+
+  // Relacionamentos do Marketplace
+  products              Product[]
+  orders                Order[]             @relation("PharmacyOrders")
+
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+
+  @@index([statusVerificacao])
+  @@index([province, municipality])
+  @@index([nif])
+  @@map("pharmacy_profiles")
+}
+
+// ------------------------------------------------------------------------------
+// 3. CATÁLOGO DE PRODUTOS (MEDICAMENTOS E SAÚDE)
+// ------------------------------------------------------------------------------
+
+model Product {
+  id                    String          @id @default(uuid())
+  pharmacyId            String
+  pharmacy              PharmacyProfile @relation(fields: [pharmacyId], references: [id], onDelete: Cascade)
+
+  // Identificação do Medicamento / Produto de Saúde
+  name                  String          // Nome comercial (ex: Paracetamol Farma, Coartem, Amoxicilina)
+  activeIngredient      String          // Princípio Ativo / DCI (ex: Paracetamol, Arteméter + Lumefantrina)
+  dosage                String          // Dosagem (ex: "500 mg", "20/120 mg", "10 mg/ml")
+  presentation          String          // Forma farmacêutica (ex: Comprimidos, Xarope, Suspensão, Pomada)
+  
+  description           String?         // Posologia recomendada, contraindicações e bula simplificada
+  category              String          // Categoria (ex: Antimaláricos, Antibióticos, Analgésicos, Dermocosmética)
+  
+  // Preços e Estoque (Kwanza Angolano - AOA)
+  price                 Decimal         @db.Decimal(12, 2)
+  stock                 Int             @default(0)
+  
+  // Conformidade Regulatória MINSA
+  requiresPrescription  Boolean         @default(false) // Se 'true', checkout bloqueia sem receita médica
+  
+  imageUrl              String          // Imagem da embalagem com lote/dosagem legíveis
+  barcode               String?         // Código de barras / GTIN
+  isActive              Boolean         @default(true)  // Ativo para venda no marketplace
+
+  // Relacionamentos com Pedidos e Carrinho
+  orderItems            OrderItem[]
+  cartItems             CartItem[]
+
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+
+  // Índices para Otimização de Busca Crítica no E-Commerce
+  @@index([name])
+  @@index([activeIngredient])
+  @@index([pharmacyId, isActive])
+  @@index([requiresPrescription])
+  @@index([category])
+  @@map("products")
+}
+
+// ------------------------------------------------------------------------------
+// 4. CARRINHO DE COMPRAS
+// ------------------------------------------------------------------------------
+
+model Cart {
+  id          String      @id @default(uuid())
+  userId      String      @unique
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items       CartItem[]
+
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@map("carts")
+}
+
+model CartItem {
+  id          String      @id @default(uuid())
+  cartId      String
+  cart        Cart        @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  productId   String
+  product     Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  quantity    Int         @default(1)
+
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@unique([cartId, productId])
+  @@map("cart_items")
+}
+
+// ------------------------------------------------------------------------------
+// 5. SISTEMA DE PEDIDOS E DISPENSAÇÃO REGULADA
+// ------------------------------------------------------------------------------
+
+model Order {
+  id                    String              @id @default(uuid())
+  orderNumber           String              @unique // Ex: "CF-AO-2026-000492"
+
+  // Utente Comprador
+  customerId            String
+  customer              User                @relation("CustomerOrders", fields: [customerId], references: [id], onDelete: Restrict)
+
+  // Farmácia Fornecedora (Modelo Multi-Vendor com dispensação vinculada à farmácia local)
+  pharmacyId            String
+  pharmacy              PharmacyProfile     @relation("PharmacyOrders", fields: [pharmacyId], references: [id], onDelete: Restrict)
+
+  // Status Geral do Pedido
+  status                OrderStatus         @default(PENDING_PAYMENT)
+  
+  // Gestão e Validação de Receita Médica (Conformidade MINSA)
+  requiresPrescription  Boolean             @default(false)
+  prescriptionUrl       String?             // URL do arquivo (PDF ou foto de alta resolução da receita)
+  prescriptionStatus    PrescriptionStatus  @default(NOT_REQUIRED)
+  prescriptionNotes     String?             // Observações do RT da farmácia (aprovação ou justificação de recusa)
+  validatedByRtName     String?             // Nome do farmacêutico que carimbou a dispensa
+  validatedAt           DateTime?
+
+  // Valores Financeiros (Expressos em Kwanzas - AOA)
+  subtotal              Decimal             @db.Decimal(12, 2)
+  deliveryFee           Decimal             @default(0.00) @db.Decimal(12, 2)
+  totalAmount           Decimal             @db.Decimal(12, 2)
+
+  // Modalidade de Entrega e Snapshot de Endereço (Imutabilidade pós-compra)
+  deliveryType          DeliveryType        @default(HOME_DELIVERY)
+  shippingProvince      String
+  shippingMunicipality  String
+  shippingDistrict      String
+  shippingStreet        String
+  shippingReferencePoint String?
+  shippingRecipientPhone String
+
+  // Pagamento
+  paymentMethod         PaymentMethod       @default(MULTICAIXA_EXPRESS)
+  paymentStatus         PaymentStatus       @default(PENDING)
+  paymentProofUrl       String?             // Comprovativo de transferência bancária se aplicável
+
+  // Itens do Pedido
+  items                 OrderItem[]
+
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+
+  @@index([customerId])
+  @@index([pharmacyId])
+  @@index([status])
+  @@index([prescriptionStatus])
+  @@index([orderNumber])
+  @@map("orders")
+}
+
+model OrderItem {
+  id                      String    @id @default(uuid())
+  orderId                 String
+  order                   Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  productId               String
+  product                 Product   @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  // Snapshot histórico do momento da compra (evita discrepâncias caso o catálogo mude)
+  productName             String    // Nome do produto no momento da compra
+  activeIngredientSnapshot String   // Princípio ativo no momento da compra
+  requiresPrescriptionSnapshot Boolean // Se este item exigia receita
+  unitPrice               Decimal   @db.Decimal(12, 2)
+  quantity                Int
+  subtotal                Decimal   @db.Decimal(12, 2)
+
+  createdAt               DateTime  @default(now())
+
+  @@index([orderId])
+  @@index([productId])
+  @@map("order_items")
+}
+
