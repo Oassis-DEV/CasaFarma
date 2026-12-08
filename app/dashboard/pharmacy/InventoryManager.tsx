@@ -5,10 +5,30 @@
 // ==============================================================================
 
 import React, { useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  Package,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  Wallet,
+  X,
+} from 'lucide-react';
 import { DbProduct } from '@/lib/db';
 import { deleteProductAction } from '@/app/actions/pharmacy';
 import ProductFormModal from './ProductFormModal';
 import { useRouter } from 'next/navigation';
+import { Alert } from '@/components/ui/Alert';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { cn } from '@/lib/utils/cn';
+import { formatKz } from '@/lib/utils/format';
 
 interface Props {
   initialProducts: DbProduct[];
@@ -30,7 +50,9 @@ export default function InventoryManager({ initialProducts }: Props) {
   const [editingProduct, setEditingProduct] = useState<DbProduct | null>(null);
 
   const [loadingDeleteId, setLoadingDeleteId] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const [feedback, setFeedback] = useState<{ text: string; type: 'success' | 'error' } | null>(
+    null
+  );
 
   // Cálculos rápidos de inventário
   const totalItems = products.length;
@@ -40,13 +62,9 @@ export default function InventoryManager({ initialProducts }: Props) {
 
   // Filtragem dos produtos
   const filteredProducts = products.filter((p) => {
-    // Filtro por estoque baixo (< 15 unidades)
     if (filterLowStock && p.stock >= 15) return false;
-
-    // Filtro por exigência de receita médica
     if (filterPrescription && !p.requiresPrescription) return false;
 
-    // Busca textual
     if (searchTerm.trim()) {
       const q = searchTerm.toLowerCase();
       const matchName = p.name.toLowerCase().includes(q);
@@ -65,6 +83,8 @@ export default function InventoryManager({ initialProducts }: Props) {
     currentPage * ITEMS_PER_PAGE
   );
 
+  const hasActiveFilters = Boolean(searchTerm || filterLowStock || filterPrescription);
+
   const handleOpenAdd = () => {
     setEditingProduct(null);
     setIsModalOpen(true);
@@ -76,7 +96,9 @@ export default function InventoryManager({ initialProducts }: Props) {
   };
 
   const handleDelete = async (productId: string, productName: string) => {
-    if (!confirm(`Tem a certeza de que deseja remover o medicamento "${productName}" do inventário?`)) {
+    if (
+      !confirm(`Tem a certeza de que deseja remover o medicamento "${productName}" do inventário?`)
+    ) {
       return;
     }
 
@@ -86,7 +108,10 @@ export default function InventoryManager({ initialProducts }: Props) {
       const res = await deleteProductAction(productId);
       if (res.success) {
         setProducts((prev) => prev.filter((p) => p.id !== productId));
-        setFeedback({ text: res.message || 'Medicamento removido com sucesso.', type: 'success' });
+        setFeedback({
+          text: res.message || 'Medicamento removido com sucesso.',
+          type: 'success',
+        });
         router.refresh();
       } else {
         setFeedback({ text: res.message || 'Erro ao remover medicamento.', type: 'error' });
@@ -105,152 +130,198 @@ export default function InventoryManager({ initialProducts }: Props) {
 
   return (
     <div className="space-y-6">
-      
       {/* Toast Feedback */}
       {feedback && (
-        <div
-          className={`p-4 rounded-2xl text-xs font-semibold flex items-center justify-between shadow-sm animate-fadeIn ${
-            feedback.type === 'success'
-              ? 'bg-emerald-50 text-emerald-900 border border-emerald-200'
-              : 'bg-red-50 text-red-900 border border-red-200'
-          }`}
+        <Alert
+          tone={feedback.type === 'success' ? 'success' : 'danger'}
+          icon={
+            feedback.type === 'success' ? (
+              <CheckCircle2 size={18} aria-hidden />
+            ) : (
+              <AlertTriangle size={18} aria-hidden />
+            )
+          }
+          className="items-start"
         >
-          <span>{feedback.text}</span>
-          <button
-            onClick={() => setFeedback(null)}
-            className="text-slate-400 hover:text-slate-700 ml-4 font-bold"
-          >
-            ✕
-          </button>
-        </div>
+          <div className="flex items-start justify-between gap-3">
+            <span>{feedback.text}</span>
+            <button
+              type="button"
+              onClick={() => setFeedback(null)}
+              aria-label="Fechar mensagem"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm text-current hover:bg-surface-raised/60"
+            >
+              <X size={16} aria-hidden />
+            </button>
+          </div>
+        </Alert>
       )}
 
       {/* KPI Strip do Inventário */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-          <span className="text-xs text-slate-500 font-bold uppercase tracking-wider">
-            Medicamentos em Catálogo
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Card className="p-5">
+          <span className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-text-muted">
+            <Package size={14} aria-hidden />
+            Medicamentos em catálogo
           </span>
-          <div className="text-2xl font-black text-slate-900 mt-1">{totalItems} itens</div>
-          <span className="text-[11px] text-slate-500 mt-0.5 block">Gerenciados pela farmácia</span>
-        </div>
+          <div className="mt-1 text-2xl font-bold tabular-nums text-ink">{totalItems} itens</div>
+          <span className="mt-0.5 block text-xs text-text-muted">
+            Geridos pela farmácia
+          </span>
+        </Card>
 
-        <div
-          onClick={() => { setFilterLowStock(!filterLowStock); setCurrentPage(1); }}
-          className={`p-5 rounded-2xl border shadow-sm cursor-pointer transition ${
+        <button
+          type="button"
+          onClick={() => {
+            setFilterLowStock(!filterLowStock);
+            setCurrentPage(1);
+          }}
+          aria-pressed={filterLowStock}
+          className={cn(
+            'rounded-lg border p-5 text-left transition-colors',
             filterLowStock
-              ? 'bg-red-50 border-red-300 ring-2 ring-red-400'
-              : 'bg-white border-slate-200 hover:border-red-200'
-          }`}
+              ? 'border-danger/40 bg-danger-tint'
+              : 'border-border bg-surface-raised hover:border-danger/30'
+          )}
         >
-          <div className="flex items-center justify-between">
-            <span className="text-xs text-red-700 font-bold uppercase tracking-wider">
-              Estoque Baixo (&lt; 15 un.)
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-danger">
+              <AlertTriangle size={14} aria-hidden />
+              Stock baixo (&lt; 15 un.)
             </span>
-            <span className="text-xs font-bold text-red-600">
-              {filterLowStock ? 'Filtrado ✓' : 'Filtrar'}
+            <span className="text-xs font-medium text-danger">
+              {filterLowStock ? 'Filtrado' : 'Filtrar'}
             </span>
           </div>
-          <div className="text-2xl font-black text-red-600 mt-1">{lowStockCount}</div>
-          <span className="text-[11px] text-red-700 font-medium mt-0.5 block">
-            Itens com risco de rutura de estoque
+          <div className="mt-1 text-2xl font-bold tabular-nums text-danger">{lowStockCount}</div>
+          <span className="mt-0.5 block text-xs font-medium text-danger">
+            Itens com risco de rutura de stock
           </span>
-        </div>
+        </button>
 
-        <div
-          onClick={() => { setFilterPrescription(!filterPrescription); setCurrentPage(1); }}
-          className={`p-5 rounded-2xl border shadow-sm cursor-pointer transition ${
+        <button
+          type="button"
+          onClick={() => {
+            setFilterPrescription(!filterPrescription);
+            setCurrentPage(1);
+          }}
+          aria-pressed={filterPrescription}
+          className={cn(
+            'rounded-lg border p-5 text-left transition-colors',
             filterPrescription
-              ? 'bg-amber-50 border-amber-300 ring-2 ring-amber-400'
-              : 'bg-white border-slate-200 hover:border-amber-200'
-          }`}
+              ? 'border-warning/40 bg-warning-tint'
+              : 'border-border bg-surface-raised hover:border-warning/30'
+          )}
         >
-          <div className="flex items-center justify-between">
-            <span className="text-xs text-amber-800 font-bold uppercase tracking-wider">
-              Exigem Receita (MSRM)
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-warning">
+              <FileText size={14} aria-hidden />
+              Exigem receita (MSRM)
             </span>
-            <span className="text-xs font-bold text-amber-700">
-              {filterPrescription ? 'Filtrado ✓' : 'Filtrar'}
+            <span className="text-xs font-medium text-warning">
+              {filterPrescription ? 'Filtrado' : 'Filtrar'}
             </span>
           </div>
-          <div className="text-2xl font-black text-amber-700 mt-1">{prescriptionCount}</div>
-          <span className="text-[11px] text-amber-800 font-medium mt-0.5 block">
-            Substâncias sob controle do MINSA
+          <div className="mt-1 text-2xl font-bold tabular-nums text-warning">
+            {prescriptionCount}
+          </div>
+          <span className="mt-0.5 block text-xs font-medium text-warning">
+            Substâncias sob controlo do MINSA
           </span>
-        </div>
+        </button>
 
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-          <span className="text-xs text-slate-500 font-bold uppercase tracking-wider">
-            Valor Estimado do Estoque
+        <Card className="p-5">
+          <span className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-text-muted">
+            <Wallet size={14} aria-hidden />
+            Valor estimado do stock
           </span>
-          <div className="text-2xl font-black text-emerald-700 mt-1">
-            {totalStockValue.toLocaleString('pt-AO', { minimumFractionDigits: 2 })} Kz
+          <div className="mt-1 text-2xl font-bold tabular-nums text-brand">
+            {formatKz(totalStockValue)}
           </div>
-          <span className="text-[11px] text-slate-500 mt-0.5 block">Preço de venda ao público</span>
-        </div>
+          <span className="mt-0.5 block text-xs text-text-muted">
+            Preço de venda ao público
+          </span>
+        </Card>
       </div>
 
       {/* Barra de Ações, Busca e Filtros */}
-      <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-4">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+      <Card className="space-y-4 p-5 sm:p-6">
+        <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
           <div>
-            <h3 className="text-base font-black text-slate-900 tracking-tight">
-              Catálogo de Medicamentos da Farmácia
+            <h3 className="text-base font-bold tracking-tight text-ink">
+              Catálogo de medicamentos da farmácia
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Cada produto é auditado para dispensação sanitária em conformidade com as regras do MINSA.
+            <p className="mt-0.5 text-xs text-text-muted">
+              Cada produto é auditado para dispensação sanitária em conformidade com as regras do
+              MINSA.
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={handleOpenAdd}
-            className="py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition flex items-center space-x-1.5 shrink-0"
-          >
-            <span>+</span>
-            <span>Adicionar Novo Medicamento</span>
-          </button>
+          <Button onClick={handleOpenAdd} className="shrink-0 gap-1.5">
+            <Plus size={16} aria-hidden />
+            Adicionar novo medicamento
+          </Button>
         </div>
 
         {/* Linha de Busca e Filtros Ativos */}
-        <div className="flex flex-col sm:flex-row items-center gap-3 pt-2">
-          <div className="relative flex-1 w-full">
-            <input
-              type="text"
-              placeholder="Pesquisar por nome comercial, princípio ativo (DCI) ou categoria..."
-              value={searchTerm}
-              onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
-              className="w-full pl-9 pr-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:ring-2 focus:ring-emerald-500 focus:bg-white outline-none"
+        <div className="flex flex-col items-stretch gap-3 pt-2 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <Search
+              size={16}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-muted"
+              aria-hidden
             />
-            <span className="absolute left-3 top-3 text-slate-400 text-xs">🔍</span>
+            <input
+              type="search"
+              aria-label="Pesquisar medicamentos"
+              placeholder="Pesquisar por nome comercial, princípio ativo (DCI) ou categoria…"
+              value={searchTerm}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="h-11 w-full rounded-md border border-border bg-surface-alt pl-9 pr-4 text-base text-ink outline-none placeholder:text-text-muted focus:border-brand focus:bg-surface-raised"
+            />
           </div>
 
-          <div className="flex items-center gap-2 self-stretch sm:self-center">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => { setFilterLowStock(!filterLowStock); setCurrentPage(1); }}
-              className={`px-3 py-2 rounded-xl text-xs font-semibold transition border ${
+              aria-pressed={filterLowStock}
+              onClick={() => {
+                setFilterLowStock(!filterLowStock);
+                setCurrentPage(1);
+              }}
+              className={cn(
+                'inline-flex min-h-11 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors',
                 filterLowStock
-                  ? 'bg-red-600 text-white border-red-600 shadow-sm'
-                  : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
-              }`}
+                  ? 'border-danger bg-danger text-surface'
+                  : 'border-border-strong bg-surface-alt text-text-secondary hover:text-ink'
+              )}
             >
-              ⚠️ Estoque Baixo ({lowStockCount})
+              <AlertTriangle size={14} aria-hidden />
+              Stock baixo ({lowStockCount})
             </button>
 
             <button
               type="button"
-              onClick={() => { setFilterPrescription(!filterPrescription); setCurrentPage(1); }}
-              className={`px-3 py-2 rounded-xl text-xs font-semibold transition border ${
+              aria-pressed={filterPrescription}
+              onClick={() => {
+                setFilterPrescription(!filterPrescription);
+                setCurrentPage(1);
+              }}
+              className={cn(
+                'inline-flex min-h-11 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors',
                 filterPrescription
-                  ? 'bg-amber-600 text-white border-amber-600 shadow-sm'
-                  : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
-              }`}
+                  ? 'border-warning bg-warning text-surface'
+                  : 'border-border-strong bg-surface-alt text-text-secondary hover:text-ink'
+              )}
             >
-              🔒 Exige Receita ({prescriptionCount})
+              <FileText size={14} aria-hidden />
+              Exige receita ({prescriptionCount})
             </button>
 
-            {(searchTerm || filterLowStock || filterPrescription) && (
+            {hasActiveFilters && (
               <button
                 type="button"
                 onClick={() => {
@@ -259,7 +330,7 @@ export default function InventoryManager({ initialProducts }: Props) {
                   setFilterPrescription(false);
                   setCurrentPage(1);
                 }}
-                className="px-2.5 py-2 rounded-xl text-xs text-slate-500 hover:text-slate-800 transition"
+                className="inline-flex min-h-11 items-center rounded-md px-2.5 text-xs text-text-muted transition-colors hover:text-ink"
               >
                 Limpar
               </button>
@@ -269,21 +340,21 @@ export default function InventoryManager({ initialProducts }: Props) {
 
         {/* Tabela de Produtos */}
         <div className="overflow-x-auto pt-2">
-          <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-            <thead className="bg-slate-50 text-slate-600 font-bold uppercase tracking-wider">
+          <table className="min-w-full divide-y divide-border text-left text-sm">
+            <thead className="bg-surface-alt text-xs font-bold uppercase tracking-wider text-text-secondary">
               <tr>
-                <th className="py-3 px-4">Medicamento / Apresentação</th>
-                <th className="py-3 px-4">Princípio Ativo (DCI)</th>
-                <th className="py-3 px-4">Preço (AOA)</th>
-                <th className="py-3 px-4">Estoque</th>
-                <th className="py-3 px-4">Classificação MINSA</th>
-                <th className="py-3 px-4 text-right">Ações</th>
+                <th className="px-4 py-3">Medicamento / apresentação</th>
+                <th className="px-4 py-3">Princípio ativo (DCI)</th>
+                <th className="px-4 py-3">Preço (AOA)</th>
+                <th className="px-4 py-3">Stock</th>
+                <th className="px-4 py-3">Classificação MINSA</th>
+                <th className="px-4 py-3 text-right">Ações</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 bg-white">
+            <tbody className="divide-y divide-border bg-surface-raised">
               {paginatedProducts.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-500 text-xs">
+                  <td colSpan={6} className="px-4 py-12 text-center text-sm text-text-muted">
                     Nenhum medicamento encontrado para os critérios pesquisados.
                   </td>
                 </tr>
@@ -293,79 +364,90 @@ export default function InventoryManager({ initialProducts }: Props) {
                   const isCritical = p.stock <= 5;
 
                   return (
-                    <tr key={p.id} className="hover:bg-slate-50/80 transition">
-                      
+                    <tr key={p.id} className="transition-colors hover:bg-surface-alt/80">
                       {/* Nome Comercial e Apresentação */}
-                      <td className="py-4 px-4">
-                        <div className="font-bold text-slate-900 text-sm">{p.name}</div>
-                        <div className="text-[11px] text-slate-500">
-                          {p.presentation} • <span className="font-semibold text-slate-700">{p.dosage}</span>
+                      <td className="px-4 py-4">
+                        <div className="text-sm font-bold text-ink">{p.name}</div>
+                        <div className="text-xs text-text-muted">
+                          {p.presentation} •{' '}
+                          <span className="font-semibold text-text-secondary">{p.dosage}</span>
                         </div>
-                        <span className="text-[10px] text-slate-400 font-medium block mt-0.5">
+                        <span className="mt-0.5 block text-xs font-medium text-text-muted">
                           {p.category}
                         </span>
                       </td>
 
                       {/* Princípio Ativo (DCI) */}
-                      <td className="py-4 px-4">
-                        <div className="font-mono text-slate-800 font-medium bg-slate-50 px-2 py-1 rounded border border-slate-200 inline-block">
+                      <td className="px-4 py-4">
+                        <span className="inline-block rounded-sm border border-border bg-surface-alt px-2 py-1 font-mono text-xs font-medium text-ink">
                           {p.activeIngredient}
-                        </div>
+                        </span>
                       </td>
 
                       {/* Preço em Kwanzas */}
-                      <td className="py-4 px-4 font-black text-slate-900 text-sm whitespace-nowrap">
-                        {p.price.toLocaleString('pt-AO', { minimumFractionDigits: 2 })} Kz
+                      <td className="whitespace-nowrap px-4 py-4 text-sm font-bold text-ink">
+                        {formatKz(p.price)}
                       </td>
 
                       {/* Quantidade em Stock */}
-                      <td className="py-4 px-4 whitespace-nowrap">
-                        <div className="flex items-center space-x-2">
-                          <span className={`font-black text-sm ${isCritical ? 'text-red-700' : isLow ? 'text-amber-700' : 'text-slate-800'}`}>
+                      <td className="whitespace-nowrap px-4 py-4">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={cn(
+                              'text-sm font-bold tabular-nums',
+                              isCritical
+                                ? 'text-danger'
+                                : isLow
+                                  ? 'text-warning'
+                                  : 'text-ink'
+                            )}
+                          >
                             {p.stock} un.
                           </span>
                           {isLow && (
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
-                              isCritical ? 'bg-red-100 text-red-800 border border-red-200' : 'bg-amber-100 text-amber-800 border border-amber-200'
-                            }`}>
+                            <Badge tone={isCritical ? 'danger' : 'warning'} size="sm">
                               {isCritical ? 'Crítico' : 'Baixo'}
-                            </span>
+                            </Badge>
                           )}
                         </div>
                       </td>
 
                       {/* Classificação Regulatória MINSA */}
-                      <td className="py-4 px-4">
+                      <td className="px-4 py-4">
                         {p.requiresPrescription ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black bg-amber-100 text-amber-900 border border-amber-300">
-                            <span>🔒</span>
-                            <span>Receita Obrigatória (MSRM)</span>
-                          </span>
+                          <Badge tone="warning" size="sm" icon={<FileText size={12} aria-hidden />}>
+                            Receita obrigatória (MSRM)
+                          </Badge>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300">
-                            <span>✓</span>
-                            <span>Venda Livre (OTC)</span>
-                          </span>
+                          <Badge tone="brand" size="sm" icon={<Package size={12} aria-hidden />}>
+                            Venda livre (OTC)
+                          </Badge>
                         )}
                       </td>
 
                       {/* Ações */}
-                      <td className="py-4 px-4 text-right whitespace-nowrap space-x-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEdit(p)}
-                          className="py-1.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-xs transition"
-                        >
-                          Editar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(p.id, p.name)}
-                          disabled={loadingDeleteId === p.id}
-                          className="py-1.5 px-3 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 font-semibold text-xs border border-red-200 transition disabled:opacity-50"
-                        >
-                          {loadingDeleteId === p.id ? '...' : 'Eliminar'}
-                        </button>
+                      <td className="whitespace-nowrap px-4 py-4 text-right">
+                        <div className="inline-flex gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEdit(p)}
+                            aria-label={`Editar ${p.name}`}
+                            className="inline-flex min-h-11 items-center gap-1 rounded-md bg-surface-alt px-3 text-xs font-medium text-ink transition-colors hover:bg-surface"
+                          >
+                            <Pencil size={14} aria-hidden />
+                            Editar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(p.id, p.name)}
+                            disabled={loadingDeleteId === p.id}
+                            aria-label={`Eliminar ${p.name}`}
+                            className="inline-flex min-h-11 items-center gap-1 rounded-md border border-danger/30 bg-danger-tint px-3 text-xs font-medium text-danger transition-colors hover:bg-danger hover:text-surface disabled:opacity-50"
+                          >
+                            <Trash2 size={14} aria-hidden />
+                            {loadingDeleteId === p.id ? 'A eliminar…' : 'Eliminar'}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -376,22 +458,24 @@ export default function InventoryManager({ initialProducts }: Props) {
         </div>
 
         {/* Paginação */}
-        <div className="flex flex-col sm:flex-row items-center justify-between pt-4 border-t border-slate-200 gap-3 text-xs text-slate-600">
+        <div className="flex flex-col items-center justify-between gap-3 border-t border-border pt-4 text-sm text-text-secondary sm:flex-row">
           <div>
-            A mostrar <strong>{paginatedProducts.length}</strong> de <strong>{filteredProducts.length}</strong> medicamentos
+            A mostrar <strong className="text-ink">{paginatedProducts.length}</strong> de{' '}
+            <strong className="text-ink">{filteredProducts.length}</strong> medicamentos
           </div>
 
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
               disabled={currentPage === 1}
-              className="py-1.5 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium transition"
+              className="inline-flex min-h-11 items-center gap-1 rounded-md border border-border-strong bg-surface-raised px-3 text-xs font-medium transition-colors hover:bg-surface-alt disabled:cursor-not-allowed disabled:opacity-40"
             >
-              &larr; Anterior
+              <ChevronLeft size={14} aria-hidden />
+              Anterior
             </button>
 
-            <span className="px-3 py-1 font-mono font-bold text-slate-900">
+            <span className="px-3 font-mono text-xs font-bold text-ink">
               Página {currentPage} de {totalPages}
             </span>
 
@@ -399,14 +483,14 @@ export default function InventoryManager({ initialProducts }: Props) {
               type="button"
               onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
               disabled={currentPage === totalPages}
-              className="py-1.5 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium transition"
+              className="inline-flex min-h-11 items-center gap-1 rounded-md border border-border-strong bg-surface-raised px-3 text-xs font-medium transition-colors hover:bg-surface-alt disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Próxima &rarr;
+              Próxima
+              <ChevronRight size={14} aria-hidden />
             </button>
           </div>
         </div>
-
-      </div>
+      </Card>
 
       {/* Modal de Formulário (Criar / Editar) */}
       <ProductFormModal
@@ -415,8 +499,6 @@ export default function InventoryManager({ initialProducts }: Props) {
         productToEdit={editingProduct}
         onSuccess={handleModalSuccess}
       />
-
     </div>
   );
 }
-

@@ -4,8 +4,26 @@
 
 import crypto from 'node:crypto';
 
-const SECRET_KEY = process.env.JWT_SECRET || 'casafarma-angola-regulated-marketplace-secret-salt-2026';
+const DEV_SECRET_FALLBACK = 'casafarma-angola-regulated-marketplace-secret-salt-2026';
 const PBKDF2_ITERATIONS = 100_000;
+
+/**
+ * Obtém a chave HMAC do ambiente.
+ * Em produção é obrigatório definir JWT_SECRET — nunca usar o fallback público,
+ * que tornaria os tokens de sessão falsificáveis.
+ */
+function getSecretKey(): string {
+  const secret = process.env.JWT_SECRET;
+  if (secret) return secret;
+
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'JWT_SECRET não está definido. Configure uma chave secreta forte antes de executar em produção.'
+    );
+  }
+
+  return DEV_SECRET_FALLBACK;
+}
 const KEY_LEN = 64;
 const DIGEST = 'sha512';
 
@@ -66,7 +84,7 @@ export async function signSessionToken(
 
   const unsignedToken = `${base64UrlHeader}.${base64UrlPayload}`;
   const signature = crypto
-    .createHmac('sha256', SECRET_KEY)
+    .createHmac('sha256', getSecretKey())
     .update(unsignedToken)
     .digest('base64url');
 
@@ -85,7 +103,7 @@ export async function verifySessionToken(token: string): Promise<SessionPayload 
     const unsignedToken = `${headerB64}.${payloadB64}`;
 
     const expectedSignature = crypto
-      .createHmac('sha256', SECRET_KEY)
+      .createHmac('sha256', getSecretKey())
       .update(unsignedToken)
       .digest('base64url');
 

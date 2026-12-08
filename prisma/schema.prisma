@@ -1,5 +1,19 @@
 // ==============================================================================
-// CasaFarma - Schema de Banco de Dados (Prisma ORM & PostgreSQL)
+// CasaFarma - Schema de Referência (Prisma ORM & PostgreSQL) — NÃO ATIVO
+// ==============================================================================
+// ⚠️  IMPORTANTE: este schema NÃO é utilizado em runtime.
+//
+// O runtime atual usa exclusivamente a base de dados em memória definida em
+// `lib/db.ts` (ver comentário no topo desse ficheiro). Este documento é um alvo
+// arquitetural para uma futura migração para PostgreSQL.
+//
+// Antes de o ativar é necessário:
+//   1. Adicionar `prisma` e `@prisma/client` às dependências;
+//   2. Criar migrações (`prisma migrate dev`) e configurar `DATABASE_URL`;
+//   3. Alinhar os enums abaixo com os tipos de `lib/db.ts`
+//      (ex.: PENDING/PREPARING/READY_FOR_DELIVERY vs PENDING_PAYMENT/PROCESSING);
+//   4. Substituir as chamadas a `db.*` pela camada Prisma.
+// ==============================================================================
 // Marketplace Regulado de Medicamentos e Saúde em Angola
 // Arquitetura: Multi-Role, Multi-Vendor, Compliance MINSA/ARMED
 // ==============================================================================

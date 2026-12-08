@@ -5,7 +5,12 @@
 // ==============================================================================
 
 import React, { useState } from 'react';
+import { Plus } from 'lucide-react';
 import { DbPharmacyProfile } from '@/lib/db';
+import { Alert } from '@/components/ui/Alert';
+import { Button } from '@/components/ui/Button';
+import { Modal } from '@/components/ui/Modal';
+import { Textarea } from '@/components/ui/Textarea';
 
 interface Props {
   isOpen: boolean;
@@ -59,92 +64,68 @@ export default function RejectionModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/80 backdrop-blur-sm animate-fadeIn">
-      <div className="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden border border-slate-200">
-        
-        {/* Header de Alerta */}
-        <div className="bg-red-700 text-white p-6">
-          <div className="flex items-center space-x-3">
-            <span className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center text-lg font-bold">
-              ⚠️
-            </span>
-            <div>
-              <h2 className="text-base font-extrabold tracking-tight">
-                Indeferimento Regulamentar de Farmácia
-              </h2>
-              <p className="text-xs text-red-100 mt-0.5">
-                {pharmacy.tradeName} • NIF: {pharmacy.nif}
-              </p>
-            </div>
+    <Modal
+      open={isOpen}
+      onClose={onClose}
+      title="Indeferimento regulamentar de farmácia"
+      description={`${pharmacy.tradeName} • NIF: ${pharmacy.nif}`}
+      tone="danger"
+      size="lg"
+      busy={isSubmitting}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={isSubmitting}>
+            Cancelar
+          </Button>
+          <Button
+            variant="danger"
+            onClick={handleSubmit}
+            disabled={isSubmitting}
+            className="gap-2"
+          >
+            {isSubmitting ? 'A emitir parecer…' : 'Confirmar rejeição da farmácia'}
+          </Button>
+        </>
+      }
+    >
+      <form onSubmit={handleSubmit} className="space-y-5">
+        {error && <Alert tone="danger">{error}</Alert>}
+
+        <Textarea
+          label="Motivo formal do indeferimento (obrigatório)"
+          hint="Esta fundamentação será imediatamente exibida no portal do requerente e remetida para o seu e-mail institucional."
+          required
+          rows={4}
+          placeholder="Descreva pormenorizadamente a não conformidade encontrada nos documentos…"
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+        />
+
+        {/* Modelos de Motivos Frequentes (Presets) */}
+        <div>
+          <span className="mb-1.5 block text-sm font-medium text-text-secondary">
+            Modelos rápidos de parecer sanitário
+          </span>
+          <div className="flex max-h-40 flex-col gap-1.5 overflow-y-auto pr-1">
+            {REGULATORY_REASON_PRESETS.map((preset, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => handleApplyPreset(preset)}
+                className="flex min-h-11 items-start gap-1.5 rounded-md border border-border bg-surface-alt p-2 text-left text-xs leading-snug text-text-secondary transition-colors hover:border-border-strong hover:text-ink"
+              >
+                <Plus size={14} className="mt-0.5 shrink-0 text-brand" aria-hidden />
+                <span>{preset}</span>
+              </button>
+            ))}
           </div>
         </div>
 
-        {/* Formulário de Fundamentação */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-5">
-          {error && (
-            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs">
-              {error}
-            </div>
-          )}
-
-          <div>
-            <label className="block text-xs font-bold text-slate-800 mb-1">
-              Motivo Formal do Indeferimento (Obrigatório) *
-            </label>
-            <p className="text-[11px] text-slate-500 mb-2">
-              Esta fundamentação será imediatamente exibida no portal do requerente e remetida para o seu e-mail institucional.
-            </p>
-            <textarea
-              required
-              rows={4}
-              placeholder="Descreva pormenorizadamente a não conformidade encontrada nos documentos..."
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              className="w-full p-3 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:ring-2 focus:ring-red-500 focus:bg-white outline-none leading-relaxed"
-            />
-          </div>
-
-          {/* Modelos de Motivos Frequentes (Presets) */}
-          <div>
-            <span className="text-[11px] font-bold text-slate-600 block mb-1.5">
-              💡 Modelos Rápidos de Parecer Sanitário:
-            </span>
-            <div className="flex flex-col gap-1.5 max-h-36 overflow-y-auto pr-1">
-              {REGULATORY_REASON_PRESETS.map((preset, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => handleApplyPreset(preset)}
-                  className="text-left text-[11px] p-2 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 transition leading-snug"
-                >
-                  + {preset}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Ações */}
-          <div className="pt-4 border-t border-slate-100 flex items-center justify-end space-x-3">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={isSubmitting}
-              className="py-2.5 px-4 rounded-xl text-xs font-semibold text-slate-600 hover:text-slate-900 border border-slate-200 hover:bg-slate-50 transition"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="py-2.5 px-5 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-700 text-white shadow-md transition disabled:bg-red-400"
-            >
-              {isSubmitting ? 'A emitir parecer...' : 'Confirmar Rejeição da Farmácia'}
-            </button>
-          </div>
-        </form>
-
-      </div>
-    </div>
+        {/* Botão de submissão acessível por teclado dentro do formulário */}
+        <button type="submit" className="sr-only">
+          Confirmar rejeição da farmácia
+        </button>
+      </form>
+    </Modal>
   );
 }
-

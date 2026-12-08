@@ -10,7 +10,9 @@ export function normalizeAngolaPhone(rawPhone: string): { isValid: boolean; norm
   const cleaned = rawPhone.replace(/\D/g, '');
 
   let nationalNumber = cleaned;
-  if (cleaned.startsWith('244')) {
+  if (cleaned.startsWith('00244')) {
+    nationalNumber = cleaned.slice(5);
+  } else if (cleaned.startsWith('244')) {
     nationalNumber = cleaned.slice(3);
   }
 

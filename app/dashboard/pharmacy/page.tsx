@@ -3,13 +3,21 @@
 // ==============================================================================
 
 import React from 'react';
+import { LogOut } from 'lucide-react';
 import { getCurrentSession } from '@/lib/auth/session';
 import { db } from '@/lib/db';
 import { logoutAction } from '@/app/actions/auth';
 import { redirect } from 'next/navigation';
+import { connection } from 'next/server';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
 import PharmacyDashboardClient from './PharmacyDashboardClient';
 
+// Rota dependente da sessão no topo da árvore.
+export const instant = false;
+
 export default async function PharmacyDashboardPage() {
+  await connection();
   const session = await getCurrentSession();
 
   if (!session || session.role !== 'PHARMACY_OWNER') {
@@ -28,53 +36,64 @@ export default async function PharmacyDashboardPage() {
   const orders = await db.order.listByPharmacy(profile.id);
 
   return (
-    <div className="min-h-screen bg-slate-100 flex flex-col">
+    <div className="flex min-h-screen flex-col bg-surface">
       {/* Top Navbar Corporativa */}
-      <header className="bg-emerald-950 text-white sticky top-0 z-20 shadow-md border-b border-emerald-900">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <span className="w-10 h-10 rounded-2xl bg-emerald-700 text-white font-black flex items-center justify-center text-base shadow-inner border border-emerald-600">
+      <header className="sticky top-0 z-20 border-b border-brand-hover bg-brand-active text-surface">
+        <div className="mx-auto flex h-16 w-full max-w-[1200px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-brand-hover text-base font-bold text-surface">
               CF
             </span>
-            <div>
-              <div className="flex items-center space-x-2">
-                <h1 className="text-sm font-black tracking-tight leading-none text-white">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-sm font-bold leading-none tracking-tight text-surface">
                   {profile.tradeName}
                 </h1>
-                <span className="text-[10px] font-mono bg-emerald-900 text-emerald-300 px-2 py-0.5 rounded border border-emerald-800">
+                <Badge
+                  tone="neutral"
+                  size="sm"
+                  className="border-surface/20 bg-surface/10 text-surface"
+                >
                   {profile.province}
-                </span>
+                </Badge>
               </div>
-              <span className="text-[11px] text-emerald-300 font-medium block mt-0.5">
-                Alvará: <strong className="text-white font-mono">{profile.alvaraComercialNumber}</strong> • Licença MINSA: <strong className="text-white font-mono">{profile.licencaMinsaNumber}</strong>
+              <span className="mt-0.5 block truncate text-xs font-medium text-brand-tint">
+                Alvará:{' '}
+                <strong className="font-mono text-surface">{profile.alvaraComercialNumber}</strong>{' '}
+                • Licença MINSA:{' '}
+                <strong className="font-mono text-surface">{profile.licencaMinsaNumber}</strong>
               </span>
             </div>
           </div>
 
-          <div className="flex items-center space-x-4">
-            <div className="text-right hidden sm:block">
-              <span className="text-xs text-emerald-200 block">
-                Farmacêutico RT: <strong className="text-white">{profile.responsavelTecnico}</strong>
+          <div className="flex items-center gap-3">
+            <div className="hidden text-right sm:block">
+              <span className="block text-xs text-brand-tint">
+                Farmacêutico RT:{' '}
+                <strong className="text-surface">{profile.responsavelTecnico}</strong>
               </span>
-              <span className="text-[10px] text-emerald-400 font-mono">
+              <span className="block font-mono text-xs text-brand-tint/80">
                 Carteira OFA: {profile.carteiraProfissional}
               </span>
             </div>
 
             <form action={logoutAction}>
-              <button
+              <Button
                 type="submit"
-                className="text-xs font-bold bg-emerald-900 hover:bg-red-950 text-emerald-200 hover:text-red-200 px-3.5 py-2 rounded-xl border border-emerald-800 hover:border-red-900 transition shadow-sm"
+                variant="secondary"
+                className="gap-1.5 border-surface/20 bg-surface/10 px-3 text-surface hover:bg-surface/20"
               >
-                Encerrar Sessão
-              </button>
+                <LogOut size={16} aria-hidden />
+                <span className="hidden sm:inline">Encerrar sessão</span>
+                <span className="sr-only sm:hidden">Encerrar sessão</span>
+              </Button>
             </form>
           </div>
         </div>
       </header>
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-6 pb-24 sm:px-6 sm:py-8 lg:px-8">
         <PharmacyDashboardClient
           profile={profile}
           initialProducts={products}
@@ -83,8 +102,9 @@ export default async function PharmacyDashboardPage() {
       </main>
 
       {/* Footer Regulatório */}
-      <footer className="bg-slate-200/60 border-t border-slate-300 py-4 text-center text-xs text-slate-600">
-        Portal de Gestão de Farmácia • CasaFarma Angola • Em conformidade com o Ministério da Saúde (MINSA / ARMED) e a Ordem dos Farmacêuticos de Angola (OFA)
+      <footer className="border-t border-border bg-surface-alt py-4 text-center text-xs text-text-muted">
+        Portal de gestão de farmácia • CasaFarma Angola • Em conformidade com o Ministério da
+        Saúde (MINSA / ARMED) e a Ordem dos Farmacêuticos de Angola (OFA)
       </footer>
     </div>
   );

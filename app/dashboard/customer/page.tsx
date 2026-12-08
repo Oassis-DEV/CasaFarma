@@ -1,114 +1,251 @@
 // ==============================================================================
 // CasaFarma - Painel do Utente (Customer)
+// Integrado com rastreamento de pedidos em tempo real e histórico angolano
 // ==============================================================================
 
 import React from 'react';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { connection } from 'next/server';
+import {
+  ArrowRight,
+  FileCheck2,
+  LogOut,
+  Package,
+  PackageCheck,
+  ShoppingBag,
+  User,
+} from 'lucide-react';
 import { getCurrentSession } from '@/lib/auth/session';
 import { logoutAction } from '@/app/actions/auth';
-import { redirect } from 'next/navigation';
+import { db } from '@/lib/db';
+import { Button, buttonClasses } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { OrderStatusBadge } from '@/components/ui/OrderStatusBadge';
+import { formatDate, formatKz } from '@/lib/utils/format';
+
+// Rota dependente da sessão no topo da árvore.
+export const instant = false;
 
 export default async function CustomerDashboardPage() {
+  await connection();
   const session = await getCurrentSession();
 
   if (!session || session.role !== 'CUSTOMER') {
     redirect('/auth/login');
   }
 
+  const customerOrders = await db.order.listByCustomer(session.userId);
+
+  const activeOrdersCount = customerOrders.filter(
+    (o) => o.status !== 'COMPLETED' && o.status !== 'CANCELLED'
+  ).length;
+
+  const completedOrdersCount = customerOrders.filter((o) => o.status === 'COMPLETED').length;
+
+  const prescriptionOrdersCount = customerOrders.filter(
+    (o) => o.requiresPrescription && o.prescriptionUrl
+  ).length;
+
   return (
-    <div className="min-h-screen bg-slate-50">
-      {/* Top Navbar */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <span className="w-9 h-9 rounded-xl bg-emerald-600 text-white font-bold flex items-center justify-center text-sm shadow-sm">
+    <div className="flex min-h-screen flex-col bg-surface">
+      <header className="sticky top-0 z-20 border-b border-border bg-surface">
+        <div className="mx-auto flex h-16 w-full max-w-[1200px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+          <Link href="/dashboard/customer" className="flex items-center gap-2.5" aria-label="CasaFarma — área do utente">
+            <span className="flex h-9 w-9 items-center justify-center rounded-md bg-brand text-sm font-bold text-surface">
               CF
             </span>
-            <div>
-              <h1 className="text-sm font-bold text-slate-900 leading-none">
-                CasaFarma Angola
-              </h1>
-              <span className="text-[11px] text-slate-500">
-                Área do Utente • {session.fullName}
+            <span className="leading-none">
+              <span className="block text-base font-bold tracking-tight text-ink">
+                CasaFarma
               </span>
-            </div>
-          </div>
-
-          <div className="flex items-center space-x-4">
-            <span className="text-xs text-slate-500 hidden sm:inline">
-              Contacto: <strong>{session.phone}</strong>
+              <span className="block text-[11px] font-medium uppercase tracking-wider text-brand">
+                Área do utente
+              </span>
             </span>
+          </Link>
+
+          <div className="flex items-center gap-2">
+            <Link
+              href="/orders"
+              className={buttonClasses({ variant: 'secondary', className: 'gap-1.5 px-3' })}
+            >
+              <Package size={16} aria-hidden />
+              <span className="hidden sm:inline">Meus pedidos</span>
+              <span className="flex h-5 min-w-5 items-center justify-center rounded-sm bg-brand px-1 text-xs font-bold text-surface">
+                {activeOrdersCount}
+              </span>
+            </Link>
+
+            <Link
+              href="/dashboard/customer/profile"
+              className={buttonClasses({ variant: 'ghost', className: 'gap-1.5 px-3' })}
+            >
+              <User size={16} aria-hidden />
+              <span className="hidden sm:inline">Perfil</span>
+              <span className="sr-only sm:hidden">Perfil</span>
+            </Link>
+
+            <Link
+              href="/marketplace"
+              className={buttonClasses({ variant: 'ghost', className: 'hidden px-3 sm:inline-flex' })}
+            >
+              Catálogo
+            </Link>
+
             <form action={logoutAction}>
-              <button
-                type="submit"
-                className="text-xs font-semibold text-slate-600 hover:text-red-600 px-3 py-1.5 rounded-lg border border-slate-200"
-              >
-                Sair
-              </button>
+              <Button type="submit" variant="ghost" className="gap-1.5 px-3">
+                <LogOut size={16} aria-hidden />
+                <span className="hidden sm:inline">Sair</span>
+                <span className="sr-only sm:hidden">Sair</span>
+              </Button>
             </form>
           </div>
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        
-        {/* Banner de Boas-Vindas */}
-        <div className="bg-emerald-700 rounded-2xl p-6 sm:p-8 text-white shadow-lg flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-          <div>
-            <h2 className="text-2xl font-extrabold">
-              Olá, {session.fullName}!
-            </h2>
-            <p className="text-xs text-emerald-100 mt-1 max-w-lg">
-              Compre medicamentos com segurança sanitária. Suas receitas médicas são validadas por Farmacêuticos inscritos na Ordem dos Farmacêuticos de Angola (OFA).
+      <main className="mx-auto w-full max-w-[1200px] flex-1 space-y-6 px-4 py-6 pb-24 sm:px-6 sm:pb-8 lg:px-8">
+        {/* Boas-vindas */}
+        <Card className="flex flex-col justify-between gap-4 border-brand/30 bg-brand-tint p-5 sm:flex-row sm:items-center sm:p-6">
+          <div className="space-y-1.5">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-brand">
+              <User size={14} aria-hidden />
+              Utente cadastrado · Angola
+            </span>
+            <h1 className="text-xl font-bold tracking-tight text-brand-active sm:text-2xl">
+              Bem-vindo, {session.fullName}!
+            </h1>
+            <p className="max-w-lg text-sm leading-relaxed text-brand">
+              Compre medicamentos com conformidade sanitária. As suas receitas médicas são
+              validadas por farmacêuticos inscritos na Ordem dos Farmacêuticos de Angola (OFA).
             </p>
           </div>
 
-          <button
-            type="button"
-            className="py-2.5 px-4 rounded-xl bg-white text-emerald-900 text-xs font-bold hover:bg-emerald-50 transition shadow-sm"
-          >
-            📋 Enviar Nova Receita Médica
-          </button>
-        </div>
-
-        {/* Resumo de Atividades */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-            <span className="text-xs text-slate-500 font-medium">Pedidos em Curso</span>
-            <div className="text-2xl font-bold text-slate-900 mt-1">1</div>
-            <span className="text-[11px] text-emerald-600 font-medium mt-1 block">Aguardando entrega em Luanda</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/orders"
+              className={buttonClasses({
+                variant: 'secondary',
+                className: 'gap-1.5',
+              })}
+            >
+              <Package size={16} aria-hidden />
+              Acompanhar pedidos
+            </Link>
+            <Link href="/marketplace" className={buttonClasses({ className: 'gap-1.5' })}>
+              <ShoppingBag size={16} aria-hidden />
+              Comprar
+            </Link>
           </div>
+        </Card>
 
-          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-            <span className="text-xs text-slate-500 font-medium">Receitas Validadas</span>
-            <div className="text-2xl font-bold text-slate-900 mt-1">3</div>
-            <span className="text-[11px] text-slate-500 font-medium mt-1 block">Homologadas por Farmácias RT</span>
-          </div>
-
-          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-            <span className="text-xs text-slate-500 font-medium">Endereço Principal</span>
-            <div className="text-sm font-bold text-slate-900 mt-1 truncate">Maianga, Luanda</div>
-            <span className="text-[11px] text-slate-500 font-medium mt-1 block">Rua 4 de Fevereiro</span>
-          </div>
-        </div>
-
-        {/* Histórico Recente */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-          <h3 className="text-base font-bold text-slate-900 mb-4">Últimos Pedidos</h3>
-          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
-            <div>
-              <div className="text-xs font-bold text-slate-900">Pedido #CF-AO-2026-00492</div>
-              <div className="text-[11px] text-slate-500">Farmácia Central de Luanda • Coartem 20/120mg (x1)</div>
-            </div>
-            <div className="flex items-center space-x-3">
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
-                Aguardando Validação de Receita
+        {/* Resumo */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <Link href="/orders" className="group">
+            <Card className="h-full p-5 transition-colors group-hover:border-brand">
+              <span className="flex items-center gap-1.5 text-sm text-text-muted">
+                <Package size={16} aria-hidden />
+                Pedidos em curso
               </span>
-              <span className="text-xs font-bold text-slate-900">4.500,00 Kz</span>
-            </div>
-          </div>
+              <span className="mt-1 block text-2xl font-bold tabular-nums text-ink">
+                {activeOrdersCount}
+              </span>
+              <span className="mt-1 block text-xs font-medium text-brand">
+                {activeOrdersCount > 0 ? 'Acompanhar em tempo real' : 'Nenhum pedido ativo'}
+              </span>
+            </Card>
+          </Link>
+
+          <Link href="/dashboard/customer/prescriptions" className="group">
+            <Card className="h-full p-5 transition-colors group-hover:border-brand">
+              <span className="flex items-center gap-1.5 text-sm text-text-muted">
+                <FileCheck2 size={16} aria-hidden />
+                Receitas homologadas
+              </span>
+              <span className="mt-1 block text-2xl font-bold tabular-nums text-ink">
+                {prescriptionOrdersCount}
+              </span>
+              <span className="mt-1 block text-xs font-medium text-brand">
+                Ver histórico de receitas
+              </span>
+            </Card>
+          </Link>
+
+          <Card className="p-5">
+            <span className="flex items-center gap-1.5 text-sm text-text-muted">
+              <PackageCheck size={16} aria-hidden />
+              Pedidos entregues
+            </span>
+            <span className="mt-1 block text-2xl font-bold tabular-nums text-ink">
+              {completedOrdersCount}
+            </span>
+            <span className="mt-1 block text-xs text-text-muted">Concluídos com sucesso</span>
+          </Card>
         </div>
 
+        {/* Encomendas recentes */}
+        <Card className="space-y-4 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+            <h2 className="text-sm font-bold uppercase tracking-wider text-ink">
+              Minhas encomendas recentes
+            </h2>
+            <Link
+              href="/orders"
+              className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-brand hover:underline"
+            >
+              Ver todas ({customerOrders.length})
+              <ArrowRight size={14} aria-hidden />
+            </Link>
+          </div>
+
+          {customerOrders.length === 0 ? (
+            <EmptyState
+              icon={<ShoppingBag size={32} aria-hidden />}
+              title="Ainda não realizou encomendas"
+              description="Explore o catálogo de medicamentos de farmácias licenciadas em Angola."
+              action={
+                <Link href="/marketplace" className={buttonClasses({ className: 'gap-2' })}>
+                  <ShoppingBag size={16} aria-hidden />
+                  Explorar catálogo
+                </Link>
+              }
+            />
+          ) : (
+            <ul className="space-y-2">
+              {customerOrders.slice(0, 3).map((order) => (
+                <li key={order.id}>
+                  <Link
+                    href="/orders"
+                    className="flex flex-col justify-between gap-3 rounded-md border border-border bg-surface p-4 transition-colors hover:border-border-strong sm:flex-row sm:items-center"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-sm font-bold text-ink">
+                          #{order.orderNumber}
+                        </span>
+                        <span className="text-xs text-text-muted">
+                          {formatDate(order.createdAt)}
+                        </span>
+                      </div>
+                      <p className="truncate text-sm text-text-secondary">
+                        {order.pharmacy?.tradeName || 'Farmácia parceira'} ·{' '}
+                        {order.items.length} medicamento(s)
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-3 self-start sm:self-auto">
+                      <OrderStatusBadge status={order.status} />
+                      <span className="text-sm font-bold tabular-nums text-ink">
+                        {formatKz(order.totalAmount)}
+                      </span>
+                    </div>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
       </main>
     </div>
   );

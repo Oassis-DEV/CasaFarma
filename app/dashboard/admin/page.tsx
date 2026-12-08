@@ -3,13 +3,23 @@
 // ==============================================================================
 
 import React from 'react';
+import Link from 'next/link';
+import { FlaskConical, LogOut, ShieldCheck } from 'lucide-react';
 import { getCurrentSession } from '@/lib/auth/session';
 import { db } from '@/lib/db';
 import { logoutAction } from '@/app/actions/auth';
 import { redirect } from 'next/navigation';
+import { connection } from 'next/server';
+import { Badge } from '@/components/ui/Badge';
+import { Button, buttonClasses } from '@/components/ui/Button';
 import AdminDashboardClient from './AdminDashboardClient';
 
+// Painel 100% dependente da sessão (auth) no topo da árvore: não há shell
+// estático útil, por isso a rota renderiza por pedido.
+export const instant = false;
+
 export default async function AdminDashboardPage() {
+  await connection();
   const session = await getCurrentSession();
 
   if (!session || session.role !== 'ADMIN') {
@@ -17,59 +27,75 @@ export default async function AdminDashboardPage() {
   }
 
   const allPharmacies = await db.pharmacyProfile.listAll();
+  const allOrders = await db.order.listAll();
   const totalUsers = await db.user.countAll();
   const totalProducts = await db.product.countAll();
 
   return (
-    <div className="min-h-screen bg-slate-100 flex flex-col">
+    <div className="flex min-h-screen flex-col bg-surface">
       {/* Header Administrativo de Alta Segurança */}
-      <header className="bg-purple-950 text-white sticky top-0 z-20 shadow-lg border-b border-purple-900">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <span className="w-10 h-10 rounded-2xl bg-purple-800 text-white font-black flex items-center justify-center text-lg shadow-inner border border-purple-700">
-              🏛️
+      <header className="sticky top-0 z-20 border-b border-border bg-ink text-surface">
+        <div className="mx-auto flex h-16 w-full max-w-[1200px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-brand text-surface">
+              <ShieldCheck size={20} aria-hidden />
             </span>
-            <div>
-              <div className="flex items-center space-x-2">
-                <h1 className="text-sm font-black tracking-tight leading-none text-white">
-                  Auditoria & Fiscalização Sanitária
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-sm font-bold leading-none tracking-tight text-surface">
+                  Auditoria &amp; Fiscalização Sanitária
                 </h1>
-                <span className="text-[10px] font-mono bg-purple-900 text-purple-300 px-2 py-0.5 rounded border border-purple-800">
+                <Badge tone="neutral" size="sm" className="border-surface/20 bg-surface/10 font-mono text-surface">
                   v2.6-ANGOLA
-                </span>
+                </Badge>
               </div>
-              <span className="text-[11px] text-purple-300 font-medium block mt-0.5">
+              <span className="mt-0.5 block truncate text-xs font-medium text-surface/70">
                 República de Angola • MINSA / ARMED / CasaFarma
               </span>
             </div>
           </div>
 
-          <div className="flex items-center space-x-4">
-            <div className="text-right hidden sm:block">
-              <span className="text-xs text-purple-200 block">
-                Auditor: <strong className="text-white">{session.fullName}</strong>
+          <div className="flex items-center gap-3">
+            <div className="hidden text-right sm:block">
+              <span className="block text-xs text-surface/70">
+                Auditor: <strong className="text-surface">{session.fullName}</strong>
               </span>
-              <span className="text-[10px] text-purple-400 font-mono">
-                {session.email}
-              </span>
+              <span className="block font-mono text-xs text-surface/50">{session.email}</span>
             </div>
 
+            <Link
+              href="/testing"
+              className={buttonClasses({
+                variant: 'secondary',
+                className:
+                  'gap-1.5 border-surface/20 bg-surface/10 px-3 text-surface hover:bg-surface/20',
+              })}
+            >
+              <FlaskConical size={16} aria-hidden />
+              <span className="hidden sm:inline">Centro de QA</span>
+              <span className="sr-only sm:hidden">Centro de QA</span>
+            </Link>
+
             <form action={logoutAction}>
-              <button
+              <Button
                 type="submit"
-                className="text-xs font-bold bg-purple-900 hover:bg-red-950 text-purple-200 hover:text-red-200 px-3.5 py-2 rounded-xl border border-purple-700 hover:border-red-800 transition shadow-sm"
+                variant="secondary"
+                className="gap-1.5 border-surface/20 bg-surface/10 px-3 text-surface hover:bg-surface/20"
               >
-                Encerrar Sessão
-              </button>
+                <LogOut size={16} aria-hidden />
+                <span className="hidden sm:inline">Encerrar sessão</span>
+                <span className="sr-only sm:hidden">Encerrar sessão</span>
+              </Button>
             </form>
           </div>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-6 pb-24 sm:px-6 sm:py-8 lg:px-8">
         <AdminDashboardClient
           initialPharmacies={allPharmacies}
+          initialOrders={allOrders}
           totalUsers={totalUsers}
           totalProducts={totalProducts}
           adminName={session.fullName}
@@ -77,8 +103,9 @@ export default async function AdminDashboardPage() {
       </main>
 
       {/* Footer Regulatório */}
-      <footer className="bg-slate-200/60 border-t border-slate-300 py-4 text-center text-xs text-slate-600">
-        Painel Restrito de Auditoria Governamental e Sanitária • Ordem dos Farmacêuticos de Angola (OFA) • MINSA / ARMED
+      <footer className="border-t border-border bg-surface-alt py-4 text-center text-xs text-text-muted">
+        Painel restrito de auditoria governamental e sanitária • Ordem dos Farmacêuticos de
+        Angola (OFA) • MINSA / ARMED
       </footer>
     </div>
   );

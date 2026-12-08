@@ -5,10 +5,12 @@
 // ==============================================================================
 
 import React, { useState } from 'react';
+import { ClipboardList, Package } from 'lucide-react';
 import { DbPharmacyProfile, DbProduct, DbOrder } from '@/lib/db';
+import { cn } from '@/lib/utils/cn';
 import ComplianceAlertBanner from './ComplianceAlertBanner';
 import InventoryManager from './InventoryManager';
-import OrdersManager from './OrdersManager';
+import OrdersManager, { OrdersFeedback, StatusFilter } from './OrdersManager';
 
 interface Props {
   profile: DbPharmacyProfile;
@@ -18,6 +20,11 @@ interface Props {
 
 type ActiveTab = 'INVENTORY' | 'ORDERS';
 
+const TABS = [
+  { id: 'INVENTORY' as const, label: 'Gestão de inventário', Icon: Package },
+  { id: 'ORDERS' as const, label: 'Encomendas recebidas', Icon: ClipboardList },
+];
+
 export default function PharmacyDashboardClient({
   profile,
   initialProducts,
@@ -25,13 +32,17 @@ export default function PharmacyDashboardClient({
 }: Props) {
   const [activeTab, setActiveTab] = useState<ActiveTab>('INVENTORY');
 
+  // Elevado ao pai: o `key` do OrdersManager provoca remount a cada
+  // router.refresh(), o que apagaria o toast e o filtro se ficassem lá dentro.
+  const [ordersFeedback, setOrdersFeedback] = useState<OrdersFeedback | null>(null);
+  const [ordersStatusFilter, setOrdersStatusFilter] = useState<StatusFilter>('ALL');
+
   const pendingOrdersCount = initialOrders.filter(
     (o) => o.status === 'PENDING' || o.status === 'PREPARING'
   ).length;
 
   return (
     <div className="space-y-6">
-      
       {/* 3. ALERTA FIXO DE CONFORMIDADE REGULATÓRIA */}
       <ComplianceAlertBanner
         rtName={profile.responsavelTecnico}
@@ -39,56 +50,67 @@ export default function PharmacyDashboardClient({
       />
 
       {/* Navegação entre Abas Principais */}
-      <div className="flex border-b border-slate-200">
-        <button
-          type="button"
-          onClick={() => setActiveTab('INVENTORY')}
-          className={`py-3.5 px-6 text-sm font-bold border-b-2 transition flex items-center space-x-2 ${
-            activeTab === 'INVENTORY'
-              ? 'border-emerald-600 text-emerald-800'
-              : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'
-          }`}
-        >
-          <span>📦</span>
-          <span>Gestão de Inventário (Medicamentos)</span>
-          <span className="ml-1.5 px-2 py-0.5 rounded-full text-xs font-mono bg-slate-100 text-slate-700">
-            {initialProducts.length}
-          </span>
-        </button>
+      <div
+        role="tablist"
+        aria-label="Secções do painel da farmácia"
+        className="flex overflow-x-auto border-b border-border"
+      >
+        {TABS.map((tab) => {
+          const active = activeTab === tab.id;
+          const Icon = tab.Icon;
+          const count = tab.id === 'INVENTORY' ? initialProducts.length : pendingOrdersCount;
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('ORDERS')}
-          className={`py-3.5 px-6 text-sm font-bold border-b-2 transition flex items-center space-x-2 ${
-            activeTab === 'ORDERS'
-              ? 'border-emerald-600 text-emerald-800'
-              : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'
-          }`}
-        >
-          <span>📋</span>
-          <span>Encomendas Recebidas (Pedidos)</span>
-          {pendingOrdersCount > 0 && (
-            <span className="ml-1.5 px-2 py-0.5 rounded-full text-xs font-mono font-bold bg-amber-500 text-white animate-pulse">
-              {pendingOrdersCount}
-            </span>
-          )}
-        </button>
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setActiveTab(tab.id)}
+              className={cn(
+                'flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-4 py-3 text-sm font-medium transition-colors sm:px-5',
+                active
+                  ? 'border-brand text-brand'
+                  : 'border-transparent text-text-muted hover:border-border-strong hover:text-ink'
+              )}
+            >
+              <Icon size={16} aria-hidden />
+              <span>{tab.label}</span>
+              {(tab.id === 'INVENTORY' || count > 0) && (
+                <span
+                  className={cn(
+                    'rounded-sm px-1.5 py-0.5 font-mono text-xs font-bold',
+                    tab.id === 'ORDERS' && count > 0
+                      ? 'bg-warning-tint text-warning'
+                      : 'bg-surface-alt text-text-secondary'
+                  )}
+                >
+                  {count}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
       {/* Conteúdo Conforme a Aba Ativa */}
       {activeTab === 'INVENTORY' ? (
         <InventoryManager
+          key={initialProducts.map((p) => `${p.id}:${p.stock}:${p.price}:${p.name}`).join('|')}
           initialProducts={initialProducts}
           pharmacyId={profile.id}
         />
       ) : (
         <OrdersManager
+          key={initialOrders.map((o) => `${o.id}:${o.status}:${o.prescriptionStatus}`).join('|')}
           initialOrders={initialOrders}
           pharmacyId={profile.id}
+          feedback={ordersFeedback}
+          onFeedbackChange={setOrdersFeedback}
+          statusFilter={ordersStatusFilter}
+          onStatusFilterChange={setOrdersStatusFilter}
         />
       )}
-
     </div>
   );
 }
-

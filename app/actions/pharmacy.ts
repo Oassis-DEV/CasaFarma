@@ -59,13 +59,13 @@ export async function createProductAction(formData: FormData): Promise<ActionRes
       return { success: false, message: 'Preencha o Nome Comercial, Princípio Ativo, Dosagem e Forma Farmacêutica.' };
     }
 
-    const price = parseFloat(rawPrice);
-    if (isNaN(price) || price <= 0) {
+    const price = Math.round(Number(rawPrice) * 100) / 100;
+    if (!Number.isFinite(price) || price <= 0) {
       return { success: false, message: 'O preço deve ser um valor numérico positivo em Kwanzas (AOA).' };
     }
 
-    const stock = parseInt(rawStock, 10);
-    if (isNaN(stock) || stock < 0) {
+    const stock = Number(rawStock);
+    if (!Number.isInteger(stock) || stock < 0) {
       return { success: false, message: 'A quantidade em estoque deve ser um número inteiro maior ou igual a zero.' };
     }
 
@@ -128,13 +128,13 @@ export async function updateProductAction(productId: string, formData: FormData)
       return { success: false, message: 'Preencha todos os campos obrigatórios do medicamento.' };
     }
 
-    const price = parseFloat(rawPrice);
-    if (isNaN(price) || price <= 0) {
+    const price = Math.round(Number(rawPrice) * 100) / 100;
+    if (!Number.isFinite(price) || price <= 0) {
       return { success: false, message: 'Preço em Kwanzas inválido.' };
     }
 
-    const stock = parseInt(rawStock, 10);
-    if (isNaN(stock) || stock < 0) {
+    const stock = Number(rawStock);
+    if (!Number.isInteger(stock) || stock < 0) {
       return { success: false, message: 'Estoque inválido.' };
     }
 
@@ -191,10 +191,13 @@ export async function deleteProductAction(productId: string): Promise<ActionResp
 /**
  * 4. Atualizar Status do Pedido Local com Validação Estrita de Propriedade
  * Status válidos: PENDING, PREPARING, READY_FOR_DELIVERY, COMPLETED, CANCELLED
+ * Transições terminais impedem reabrir pedidos cancelados/entregues (que
+ * duplicaria a reposição de stock feita pelo servidor).
  */
 export async function updateOrderStatusAction(
   orderId: string,
-  newStatus: PharmacyOrderStatus
+  newStatus: PharmacyOrderStatus,
+  reason?: string
 ): Promise<ActionResponse> {
   try {
     const { profile } = await getAuthenticatedApprovedPharmacy();
@@ -212,6 +215,19 @@ export async function updateOrderStatusAction(
       };
     }
 
+    // Encomendas com medicamentos sujeitos a receita (MSRM) só podem avançar
+    // para preparação depois da validação clínica pelo Farmacêutico RT.
+    if (
+      newStatus === 'PREPARING' &&
+      order.requiresPrescription &&
+      order.prescriptionStatus !== 'APPROVED'
+    ) {
+      return {
+        success: false,
+        message: 'A receita médica tem de ser validada antes de iniciar a preparação da encomenda.',
+      };
+    }
+
     const validStatuses: PharmacyOrderStatus[] = [
       'PENDING',
       'PREPARING',
@@ -224,12 +240,92 @@ export async function updateOrderStatusAction(
       return { success: false, message: 'Status de encomenda inválido.' };
     }
 
-    await db.order.updateStatus(orderId, newStatus);
+    const allowedTransitions: Record<PharmacyOrderStatus, PharmacyOrderStatus[]> = {
+      PENDING: ['PREPARING', 'CANCELLED'],
+      PREPARING: ['READY_FOR_DELIVERY', 'CANCELLED'],
+      READY_FOR_DELIVERY: ['COMPLETED', 'CANCELLED'],
+      COMPLETED: [],
+      CANCELLED: [],
+    };
+
+    if (!allowedTransitions[order.status].includes(newStatus)) {
+      return {
+        success: false,
+        message: `Transição de "${order.status}" para "${newStatus}" não é permitida.`,
+      };
+    }
+
+    await db.order.updateStatus(orderId, newStatus, {
+      reason: newStatus === 'CANCELLED' ? reason?.trim() || undefined : undefined,
+      updatedBy: profile.responsavelTecnico,
+    });
+
+    const refundSuffix =
+      newStatus === 'CANCELLED' && order.paymentDetails?.isPaid
+        ? ' O reembolso foi registado automaticamente.'
+        : '';
 
     revalidatePath('/dashboard/pharmacy');
-    return { success: true, message: `Status da encomenda ${order.orderNumber} atualizado para "${newStatus}".` };
+    revalidatePath('/orders');
+    return {
+      success: true,
+      message: `Status da encomenda ${order.orderNumber} atualizado para "${newStatus}".${refundSuffix}`,
+    };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Erro ao atualizar status da encomenda.';
+    return { success: false, message: msg };
+  }
+}
+
+/**
+ * 5. Validação Clínica de Receita Médica (OFA) pelo Farmacêutico Responsável Técnico
+ * Garante propriedade da farmácia e dispara notificações + reposição de stock em caso de recusa
+ */
+export async function validateOrderPrescriptionAction(
+  orderId: string,
+  decision: 'APPROVED' | 'REJECTED',
+  reason?: string
+): Promise<ActionResponse> {
+  try {
+    const { profile } = await getAuthenticatedApprovedPharmacy();
+
+    const order = await db.order.findById(orderId);
+    if (!order) {
+      return { success: false, message: 'Encomenda não encontrada.' };
+    }
+
+    if (order.pharmacyId !== profile.id) {
+      return {
+        success: false,
+        message: 'Acesso negado: Esta encomenda pertence a outro estabelecimento farmacêutico.',
+      };
+    }
+
+    if (!order.requiresPrescription) {
+      return { success: false, message: 'Esta encomenda não contém medicamentos sujeitos a receita médica.' };
+    }
+
+    const validatorLabel = `${profile.responsavelTecnico} (${profile.carteiraProfissional})`;
+    const updated = await db.order.validatePrescription(orderId, decision, validatorLabel, reason);
+
+    if (!updated) {
+      return { success: false, message: 'Não foi possível registar a validação da receita.' };
+    }
+
+    revalidatePath('/dashboard/pharmacy');
+    revalidatePath('/orders');
+
+    return {
+      success: true,
+      message:
+        decision === 'APPROVED'
+          ? `Receita médica da encomenda ${order.orderNumber} validada por ${validatorLabel}.`
+          : `Receita médica da encomenda ${order.orderNumber} rejeitada. Pedido anulado e stock reposto.${
+              order.paymentDetails?.isPaid ? ' O reembolso foi registado automaticamente.' : ''
+            }`,
+    };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Erro ao validar receita médica.';
     return { success: false, message: msg };
   }
 }

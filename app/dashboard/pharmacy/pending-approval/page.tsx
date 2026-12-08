@@ -8,8 +8,18 @@ import { db } from '@/lib/db';
 import { logoutAction } from '@/app/actions/auth';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { connection } from 'next/server';
+import { AlertTriangle, Clock, FileText, ShieldX } from 'lucide-react';
+import { Alert } from '@/components/ui/Alert';
+import { Badge } from '@/components/ui/Badge';
+import { Button, buttonClasses } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+
+// Rota dependente da sessão no topo da árvore.
+export const instant = false;
 
 export default async function PharmacyPendingApprovalPage() {
+  await connection();
   const session = await getCurrentSession();
 
   if (!session || session.role !== 'PHARMACY_OWNER') {
@@ -26,126 +36,130 @@ export default async function PharmacyPendingApprovalPage() {
   const isRejected = profile?.statusVerificacao === 'REJECTED';
   const isSuspended = profile?.statusVerificacao === 'SUSPENDED';
 
+  const heading = isRejected
+    ? 'Credenciamento não homologado'
+    : isSuspended
+      ? 'Licença temporariamente suspensa'
+      : 'Conta em análise pelo Ministério da Saúde / Administração';
+
+  const summary = isRejected
+    ? 'A documentação apresentada não cumpre os requisitos regulatórios do MINSA ou do Alvará Comercial.'
+    : isSuspended
+      ? 'A atividade desta farmácia no marketplace foi suspensa preventivamente pelo órgão fiscalizador.'
+      : 'Os seus dados e licenças estão sob auditoria documental da comissão reguladora da CasaFarma e do MINSA.';
+
   return (
-    <div className="min-h-screen bg-slate-100 flex flex-col justify-center items-center py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-2xl w-full bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
-        
+    <div className="flex min-h-screen flex-col items-center justify-center bg-surface px-4 py-12 sm:px-6 lg:px-8">
+      <Card className="w-full max-w-2xl overflow-hidden p-0">
         {/* Banner Superior Regulatório */}
-        <div className={`p-6 sm:p-8 text-white ${
-          isRejected ? 'bg-red-700' : isSuspended ? 'bg-zinc-800' : 'bg-amber-600'
-        }`}>
-          <div className="flex items-center space-x-3">
-            <span className="text-3xl">🏛️</span>
+        <div
+          className={`p-6 text-surface sm:p-8 ${
+            isRejected ? 'bg-danger' : isSuspended ? 'bg-ink' : 'bg-warning'
+          }`}
+        >
+          <div className="flex items-start gap-3">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-surface/20">
+              {isRejected || isSuspended ? (
+                <ShieldX size={22} aria-hidden />
+              ) : (
+                <Clock size={22} aria-hidden />
+              )}
+            </span>
             <div>
-              <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-white/20 uppercase tracking-wide">
-                Inspeção Sanitária • República de Angola
+              <span className="inline-block rounded-sm bg-surface/20 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide">
+                Inspeção sanitária • República de Angola
               </span>
-              <h1 className="text-2xl font-extrabold mt-1">
-                {isRejected
-                  ? 'Credenciamento Não Homologado'
-                  : isSuspended
-                  ? 'Licença Temporariamente Suspensa'
-                  : 'Conta em Análise pelo Ministério da Saúde / Administração'}
-              </h1>
+              <h1 className="mt-1 text-xl font-bold tracking-tight sm:text-2xl">{heading}</h1>
             </div>
           </div>
-          <p className="mt-2 text-xs sm:text-sm text-white/90">
-            {isRejected
-              ? 'A documentação apresentada não cumpre os requisitos regulatórios do MINSA ou do Alvará Comercial.'
-              : isSuspended
-              ? 'A atividade desta farmácia no marketplace foi suspensa preventivamente pelo órgão fiscalizador.'
-              : 'Os seus dados e licenças estão sob auditoria documental da comissão reguladora da CasaFarma e do MINSA.'}
-          </p>
+          <p className="mt-2 text-sm text-surface/90">{summary}</p>
         </div>
 
         {/* Corpo Informativo */}
-        <div className="p-6 sm:p-8 space-y-6">
-          
+        <div className="space-y-6 p-6 sm:p-8">
           {/* Alerta de Bloqueio de Operação */}
-          <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm">
-            <p className="font-semibold text-amber-950 mb-1">Bloqueio Operacional Preventivo:</p>
-            <p className="leading-relaxed">
-              O acesso à criação de produtos, gestão de estoque e dispensação de receitas médicas 
-              permanecerá <strong>estritamente bloqueado</strong> até que a certidão de funcionamento 
-              e a inscrição do Responsável Técnico na <strong>Ordem dos Farmacêuticos de Angola (OFA)</strong> sejam validadas.
-            </p>
-          </div>
+          <Alert tone="warning" icon={<AlertTriangle size={20} aria-hidden />} title="Bloqueio operacional preventivo">
+            O acesso à criação de produtos, gestão de stock e dispensação de receitas médicas
+            permanecerá <strong className="text-ink">estritamente bloqueado</strong> até que a
+            certidão de funcionamento e a inscrição do Responsável Técnico na{' '}
+            <strong className="text-ink">Ordem dos Farmacêuticos de Angola (OFA)</strong> sejam
+            validadas.
+          </Alert>
 
           {/* Motivo de Rejeição se houver */}
           {isRejected && profile?.rejectionReason && (
-            <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-red-900 text-xs sm:text-sm">
-              <p className="font-semibold text-red-950 mb-1">Motivo do Indeferimento pelo Auditor:</p>
-              <p className="italic bg-white p-3 rounded-xl border border-red-100">{profile.rejectionReason}</p>
-            </div>
+            <Alert tone="danger" icon={<ShieldX size={20} aria-hidden />} title="Motivo do indeferimento pelo auditor">
+              <span className="italic">{profile.rejectionReason}</span>
+            </Alert>
           )}
 
           {/* Resumo dos Documentos Submetidos */}
           <div>
-            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">
-              Documentação em Processamento de Auditoria
-            </h3>
-            
-            <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-3 text-xs sm:text-sm">
-              <div className="flex justify-between py-1 border-b border-slate-200">
-                <span className="text-slate-500">Nome Comercial:</span>
-                <span className="font-semibold text-slate-900">{profile?.tradeName}</span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-slate-200">
-                <span className="text-slate-500">NIF Empresarial:</span>
-                <span className="font-mono text-slate-900">{profile?.nif}</span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-slate-200">
-                <span className="text-slate-500">Nº Alvará Comercial:</span>
-                <span className="font-mono text-slate-900">{profile?.alvaraComercialNumber}</span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-slate-200">
-                <span className="text-slate-500">Nº Licença MINSA/ARMED:</span>
-                <span className="font-mono text-slate-900">{profile?.licencaMinsaNumber}</span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-slate-200">
-                <span className="text-slate-500">Responsável Técnico (RT):</span>
-                <span className="font-semibold text-slate-900">{profile?.responsavelTecnico}</span>
-              </div>
-              <div className="flex justify-between py-1">
-                <span className="text-slate-500">Nº Carteira Profissional OFA:</span>
-                <span className="font-mono text-slate-900">{profile?.carteiraProfissional}</span>
-              </div>
-            </div>
+            <h2 className="mb-3 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-text-muted">
+              <FileText size={14} aria-hidden />
+              Documentação em processamento de auditoria
+            </h2>
+
+            <dl className="space-y-0 divide-y divide-border rounded-md border border-border bg-surface-alt px-4 text-sm">
+              <Row label="Nome comercial" value={profile?.tradeName} />
+              <Row label="NIF empresarial" value={profile?.nif} mono />
+              <Row label="Nº alvará comercial" value={profile?.alvaraComercialNumber} mono />
+              <Row label="Nº licença MINSA/ARMED" value={profile?.licencaMinsaNumber} mono />
+              <Row label="Responsável técnico (RT)" value={profile?.responsavelTecnico} />
+              <Row label="Nº carteira profissional OFA" value={profile?.carteiraProfissional} mono />
+            </dl>
           </div>
 
           {/* Tentativa de Acesso a Produtos */}
-          <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-500 flex items-center justify-between">
-            <span>Tentou aceder à Gestão de Produtos?</span>
-            <span className="px-2 py-1 rounded bg-red-100 text-red-700 font-semibold text-[11px]">
-              Acesso Negado (Aguardando Parecer)
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface-alt p-3 text-sm text-text-muted">
+            <span>Tentou aceder à gestão de produtos?</span>
+            <Badge tone="danger" size="sm" icon={<ShieldX size={12} aria-hidden />}>
+              Acesso negado (aguardando parecer)
+            </Badge>
           </div>
 
           {/* Ações e Suporte */}
-          <div className="pt-4 border-t border-slate-200 flex flex-col sm:flex-row gap-3">
+          <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row">
             <Link
               href="/dashboard/pharmacy/pending-approval"
-              className="flex-1 text-center py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition"
+              className={buttonClasses({
+                variant: 'secondary',
+                className: 'flex-1 gap-1.5',
+              })}
             >
-              🔄 Atualizar Estado da Análise
+              <Clock size={16} aria-hidden />
+              Atualizar estado da análise
             </Link>
 
             <form action={logoutAction} className="flex-1">
-              <button
-                type="submit"
-                className="w-full text-center py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold transition shadow-sm"
-              >
-                Terminar Sessão
-              </button>
+              <Button type="submit" variant="ghost" className="w-full">
+                Terminar sessão
+              </Button>
             </form>
           </div>
-
-          <p className="text-center text-[11px] text-slate-400">
+          <p className="text-center text-xs text-text-muted">
             Dúvidas regulatórias? Contacte a fiscalização pelo e-mail{' '}
-            <span className="text-slate-600 font-medium">auditoria.minsa@casafarma.ao</span>
+            <span className="font-medium text-text-secondary">auditoria.minsa@casafarma.ao</span>
           </p>
         </div>
-      </div>
+      </Card>
+    </div>
+  );
+}
+
+function Row({
+  label,
+  value,
+  mono = false,
+}: {
+  label: string;
+  value?: string | null;
+  mono?: boolean;
+}) {
+  return (
+    <div className="flex justify-between gap-4 py-2.5">
+      <dt className="text-text-muted">{label}</dt>
+      <dd className={mono ? 'font-mono text-ink' : 'font-semibold text-ink'}>{value || '—'}</dd>
     </div>
   );
 }

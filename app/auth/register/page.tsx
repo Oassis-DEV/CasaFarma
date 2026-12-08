@@ -7,7 +7,13 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { AlertTriangle, ShieldCheck } from 'lucide-react';
 import { registerCustomerAction } from '@/app/actions/auth';
+import { AuthShell } from '@/components/auth/AuthShell';
+import { Alert } from '@/components/ui/Alert';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { Spinner } from '@/components/ui/Spinner';
 
 export default function RegisterCustomerPage() {
   const router = useRouter();
@@ -49,119 +55,88 @@ export default function RegisterCustomerPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
-      <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
-        <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-emerald-600 text-white font-bold text-xl shadow-md mb-3">
-          CF
-        </div>
-        <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-          Criar Conta de Utente
-        </h2>
-        <p className="mt-1 text-xs text-slate-600">
-          Compre medicamentos e receba em casa com segurança sanitária
+    <AuthShell
+      eyebrow={
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-brand">
+          <ShieldCheck size={14} aria-hidden />
+          Conta de utente
+        </span>
+      }
+      title="Criar conta de utente"
+      subtitle="Compre medicamentos e receba em casa com segurança sanitária em Angola."
+      footer={
+        <p>
+          Já tem uma conta?{' '}
+          <Link href="/auth/login" className="font-medium text-brand hover:underline">
+            Iniciar sessão
+          </Link>
         </p>
-      </div>
+      }
+    >
+      {errorMessage && (
+        <Alert tone="danger" icon={<AlertTriangle size={18} aria-hidden />} className="mb-5">
+          {errorMessage}
+        </Alert>
+      )}
 
-      <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-white py-8 px-4 shadow-xl sm:rounded-2xl sm:px-10 border border-slate-200">
-          {errorMessage && (
-            <div className="mb-5 p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs">
-              {errorMessage}
-            </div>
-          )}
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <Input
+          label="Nome completo"
+          type="text"
+          required
+          autoComplete="name"
+          placeholder="ex.: Manuel Domingos de Sousa"
+          value={fullName}
+          onChange={(e) => setFullName(e.target.value)}
+        />
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Nome Completo *
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="ex: Manuel Domingos de Sousa"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 text-sm focus:ring-2 focus:ring-emerald-500 focus:bg-white outline-none"
-              />
-            </div>
+        <Input
+          label="Endereço de e-mail"
+          type="email"
+          required
+          autoComplete="email"
+          placeholder="manuel@exemplo.ao"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
 
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Endereço de E-mail *
-              </label>
-              <input
-                type="email"
-                required
-                placeholder="manuel@exemplo.ao"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 text-sm focus:ring-2 focus:ring-emerald-500 focus:bg-white outline-none"
-              />
-            </div>
+        <Input
+          label="Telefone de Angola (+244)"
+          type="tel"
+          required
+          autoComplete="tel"
+          placeholder="+244 923 000 000"
+          hint="Operadoras nacionais: Unitel, Africell ou Movicel."
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+        />
 
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Telefone de Angola (+244) *
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="+244 923 000 000"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 text-sm focus:ring-2 focus:ring-emerald-500 focus:bg-white outline-none"
-              />
-              <span className="text-[11px] text-slate-500 mt-1 block">
-                Operadoras nacionais: Unitel, Africell ou Movicel.
-              </span>
-            </div>
+        <Input
+          label="NIF pessoal (opcional, para faturas)"
+          type="text"
+          inputMode="numeric"
+          maxLength={10}
+          placeholder="10 dígitos numéricos"
+          value={nif}
+          onChange={(e) => setNif(e.target.value)}
+        />
 
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                NIF Pessoal (Opcional - para faturas)
-              </label>
-              <input
-                type="text"
-                maxLength={10}
-                placeholder="10 dígitos numéricos"
-                value={nif}
-                onChange={(e) => setNif(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 text-sm focus:ring-2 focus:ring-emerald-500 focus:bg-white outline-none"
-              />
-            </div>
+        <Input
+          label="Palavra-passe"
+          type="password"
+          required
+          autoComplete="new-password"
+          placeholder="Mínimo 8 caracteres (A-Z, a-z, 0-9)"
+          hint="Use pelo menos 8 caracteres, com letras e números."
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
 
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Palavra-passe *
-              </label>
-              <input
-                type="password"
-                required
-                placeholder="Mínimo 8 caracteres (A-Z, a-z, 0-9)"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 text-sm focus:ring-2 focus:ring-emerald-500 focus:bg-white outline-none"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full mt-2 py-3 px-4 rounded-xl text-white font-medium text-sm bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 transition shadow-sm"
-            >
-              {loading ? 'A criar conta...' : 'Concluir Registo de Utente'}
-            </button>
-          </form>
-
-          <div className="mt-5 text-center text-xs text-slate-600">
-            Já tem uma conta?{' '}
-            <Link href="/auth/login" className="text-emerald-700 font-semibold hover:underline">
-              Iniciar Sessão
-            </Link>
-          </div>
-        </div>
-      </div>
-    </div>
+        <Button type="submit" size="lg" disabled={loading} className="w-full gap-2">
+          {loading && <Spinner size={18} />}
+          {loading ? 'A criar conta…' : 'Concluir registo de utente'}
+        </Button>
+      </form>
+    </AuthShell>
   );
 }
-

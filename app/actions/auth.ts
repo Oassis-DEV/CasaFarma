@@ -15,6 +15,7 @@ import {
 } from '@/lib/auth/validators';
 import { DEFAULT_AUTHORIZED_ADMINS } from '@/lib/auth/constants';
 import { redirect } from 'next/navigation';
+import { revalidatePath } from 'next/cache';
 
 export interface ActionResponse {
   success: boolean;
@@ -265,6 +266,10 @@ export async function loginPharmacyAction(formData: FormData): Promise<ActionRes
     return { success: false, message: 'Credenciais de farmácia inválidas.' };
   }
 
+  if (!user.isActive) {
+    return { success: false, message: 'Esta conta de farmácia encontra-se desativada. Contacte o suporte.' };
+  }
+
   const profile = await db.pharmacyProfile.findByUserId(user.id);
   if (!profile) {
     return { success: false, message: 'Perfil da farmácia não encontrado. Contacte o suporte técnico.' };
@@ -318,6 +323,10 @@ export async function loginAdminAction(formData: FormData): Promise<ActionRespon
     return { success: false, message: 'Credenciais administrativas incorretas.' };
   }
 
+  if (!user.isActive) {
+    return { success: false, message: 'Esta conta administrativa encontra-se desativada.' };
+  }
+
   await createSession({
     userId: user.id,
     email: user.email,
@@ -343,11 +352,12 @@ export async function approvePharmacyAction(pharmacyId: string): Promise<ActionR
     return { success: false, message: 'Farmácia não encontrada.' };
   }
 
+  revalidatePath('/dashboard/admin');
   return { success: true, message: `Farmácia "${updated.tradeName}" aprovada com sucesso para operar no CasaFarma.` };
 }
 
 /**
- * 7. Ação Administrativa: Rejeitar / Suspender Farmácia
+ * 7. Ação Administrativa: Rejeitar Farmácia
  */
 export async function rejectPharmacyAction(pharmacyId: string, reason: string): Promise<ActionResponse> {
   const session = await getCurrentSession();
@@ -364,7 +374,30 @@ export async function rejectPharmacyAction(pharmacyId: string, reason: string): 
     return { success: false, message: 'Farmácia não encontrada.' };
   }
 
+  revalidatePath('/dashboard/admin');
   return { success: true, message: `Farmácia "${updated.tradeName}" recusada. O proprietário foi notificado.` };
+}
+
+/**
+ * 7.1. Ação Administrativa: Suspender Farmácia Previamente Aprovada
+ */
+export async function suspendPharmacyAction(pharmacyId: string, reason: string): Promise<ActionResponse> {
+  const session = await getCurrentSession();
+  if (!session || session.role !== 'ADMIN') {
+    return { success: false, message: 'Permissão negada.' };
+  }
+
+  if (!reason.trim()) {
+    return { success: false, message: 'É obrigatório indicar o motivo da suspensão cautelar.' };
+  }
+
+  const updated = await db.pharmacyProfile.updateStatus(pharmacyId, 'SUSPENDED', session.userId, reason);
+  if (!updated) {
+    return { success: false, message: 'Farmácia não encontrada.' };
+  }
+
+  revalidatePath('/dashboard/admin');
+  return { success: true, message: `Farmácia "${updated.tradeName}" suspensa cautelarmente.` };
 }
 
 /**
