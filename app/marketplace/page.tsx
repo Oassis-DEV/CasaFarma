@@ -13,7 +13,7 @@ export const metadata = {
   description: 'Pesquise medicamentos por nome comercial ou princípio ativo em farmácias licenciadas pelo MINSA em Angola.',
 };
 
-// O catálogo é lido da base de dados em memória a cada pedido; dentro de
+// O catálogo é lido do PostgreSQL a cada pedido; dentro de
 // <Suspense> esta leitura fica de fora do shell estático (Cache Components).
 async function MarketplaceCatalog() {
   // `connection()` opta por renderização por pedido: a base de dados em

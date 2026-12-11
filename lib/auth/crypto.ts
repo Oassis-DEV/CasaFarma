@@ -36,6 +36,8 @@ export interface SessionPayload {
   pharmacyId?: string;
   tradeName?: string;
   verificationStatus?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED';
+  /** Versão da sessão do utilizador; incrementada para revogar tokens antigos. */
+  sessionVersion: number;
   exp: number; // timestamp em segundos
   iat: number; // timestamp em segundos
 }

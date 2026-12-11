@@ -7,13 +7,64 @@ import type { NextRequest } from 'next/server';
 import { verifySessionToken } from '@/lib/auth/crypto';
 import { COOKIE_SESSION_NAME } from '@/lib/auth/constants';
 import { db } from '@/lib/db';
+import {
+  clientIpFromHeaders,
+  consumeRateLimit,
+  rateLimitKey,
+  RATE_LIMITS,
+} from '@/lib/security/rateLimit';
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
+  // 0. Guarda de surto para POSTs sensíveis. O limite por utilizador/identifier
+  // é aplicado nas server actions; aqui garantimos um 429 real por IP antes de
+  // a ação chegar ao runtime da aplicação.
+  const isSensitivePost =
+    request.method === 'POST' &&
+    (pathname === '/auth/login' ||
+      pathname === '/auth/register' ||
+      pathname === '/auth/register-pharmacy' ||
+      pathname === '/cart');
+  if (isSensitivePost) {
+    const ip = clientIpFromHeaders((name) => request.headers.get(name));
+    const rate = await consumeRateLimit(
+      rateLimitKey('proxy:post:ip', ip),
+      RATE_LIMITS.proxyPostIp
+    );
+    if (!rate.allowed) {
+      return NextResponse.json(
+        {
+          error: 'Demasiados pedidos. Tente novamente mais tarde.',
+          code: 'RATE_LIMITED',
+        },
+        {
+          status: 429,
+          headers: { 'Retry-After': String(rate.retryAfterSeconds) },
+        }
+      );
+    }
+  }
+
   // Ler o token de sessão do cookie HTTP-Only
   const sessionCookie = request.cookies.get(COOKIE_SESSION_NAME);
-  const session = sessionCookie?.value ? await verifySessionToken(sessionCookie.value) : null;
+  let session = sessionCookie?.value ? await verifySessionToken(sessionCookie.value) : null;
+
+  // Validar a versão da sessão contra a base de dados: tokens emitidos antes de
+  // uma alteração de palavra-passe/revogação deixam de ser aceites, mesmo que a
+  // assinatura HMAC ainda seja válida. Evita ciclos de redirect entre o proxy e
+  // as páginas que já validam `getCurrentSession()`.
+  if (session) {
+    const user = await db.user.findById(session.userId);
+    if (
+      !user ||
+      !user.isActive ||
+      (user.sessionVersion ?? 0) !== session.sessionVersion ||
+      user.role !== session.role
+    ) {
+      session = null;
+    }
+  }
 
   const isAuthRoute = pathname.startsWith('/auth/');
   const isDashboardRoute = pathname.startsWith('/dashboard');
@@ -167,6 +218,7 @@ export const config = {
     '/testing/:path*',
     '/orders/:path*',
     '/orders',
+    '/cart',
     '/cart/success',
   ],
 };

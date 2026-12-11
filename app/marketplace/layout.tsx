@@ -4,6 +4,7 @@
 // ==============================================================================
 
 import { connection } from 'next/server';
+import Link from 'next/link';
 import MarketplaceNavbar from '@/components/marketplace/MarketplaceNavbar';
 import { getPortalPath } from '@/lib/auth/portal';
 import { getCurrentSession } from '@/lib/auth/session';
@@ -30,6 +31,17 @@ export default async function MarketplaceLayout({ children }: { children: React.
         {children}
       </main>
       <footer className="hidden border-t border-border bg-surface py-4 text-center text-xs text-text-muted sm:block">
+        <nav aria-label="Informação legal" className="mb-1.5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+          <Link href="/legal/terms" className="font-medium text-text-secondary hover:text-brand hover:underline">
+            Termos
+          </Link>
+          <Link href="/legal/privacy" className="font-medium text-text-secondary hover:text-brand hover:underline">
+            Privacidade
+          </Link>
+          <Link href="/legal/cookies" className="font-medium text-text-secondary hover:text-brand hover:underline">
+            Cookies
+          </Link>
+        </nav>
         © 2026 CasaFarma Angola. Plataforma em conformidade com as normas do MINSA/ARMED.
       </footer>
     </div>

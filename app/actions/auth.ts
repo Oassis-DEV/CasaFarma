@@ -14,6 +14,16 @@ import {
   validatePharmacyRegistration,
 } from '@/lib/auth/validators';
 import { DEFAULT_AUTHORIZED_ADMINS } from '@/lib/auth/constants';
+import { writeAuditLog } from '@/lib/audit';
+import { TERMS_VERSION } from '@/lib/legal';
+import {
+  clientIpFromHeaders,
+  consumeRateLimit,
+  rateLimitKey,
+  resetRateLimit,
+  RATE_LIMITS,
+} from '@/lib/security/rateLimit';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 
@@ -22,6 +32,58 @@ export interface ActionResponse {
   message?: string;
   redirectUrl?: string;
   errors?: string[];
+  code?: 'RATE_LIMITED';
+  retryAfterSeconds?: number;
+}
+
+function rateLimitedResponse(retryAfterSeconds: number): ActionResponse {
+  const minutes = Math.max(1, Math.ceil(retryAfterSeconds / 60));
+  return {
+    success: false,
+    code: 'RATE_LIMITED',
+    retryAfterSeconds,
+    message: `Demasiadas tentativas. Tente novamente em ${minutes} minuto(s).`,
+  };
+}
+
+async function getClientIp(): Promise<string> {
+  const requestHeaders = await headers();
+  return clientIpFromHeaders((name) => requestHeaders.get(name));
+}
+
+async function checkLoginRateLimit(
+  scope: string,
+  identifier: string
+): Promise<ActionResponse | null> {
+  const ipResult = await consumeRateLimit(
+    rateLimitKey(`${scope}:ip`, await getClientIp()),
+    RATE_LIMITS.loginIp
+  );
+  if (!ipResult.allowed) {
+    return rateLimitedResponse(ipResult.retryAfterSeconds);
+  }
+
+  const identifierResult = await consumeRateLimit(
+    rateLimitKey(`${scope}:id`, identifier),
+    RATE_LIMITS.loginIdentifier
+  );
+  if (!identifierResult.allowed) {
+    return rateLimitedResponse(identifierResult.retryAfterSeconds);
+  }
+
+  return null;
+}
+
+async function clearLoginIdentifierLimit(scope: string, identifier: string): Promise<void> {
+  await resetRateLimit(rateLimitKey(`${scope}:id`, identifier));
+}
+
+async function checkRegisterRateLimit(): Promise<ActionResponse | null> {
+  const result = await consumeRateLimit(
+    rateLimitKey('auth:register:ip', await getClientIp()),
+    RATE_LIMITS.registerIp
+  );
+  return result.allowed ? null : rateLimitedResponse(result.retryAfterSeconds);
 }
 
 /**
@@ -35,6 +97,9 @@ export async function loginCustomerAction(formData: FormData): Promise<ActionRes
   if (!identifier || !password) {
     return { success: false, message: 'Informe o e-mail ou número de telefone e a senha.' };
   }
+
+  const limited = await checkLoginRateLimit('auth:customer-login', identifier);
+  if (limited) return limited;
 
   const user = await db.user.findByEmailOrPhone(identifier);
   if (!user) {
@@ -53,6 +118,7 @@ export async function loginCustomerAction(formData: FormData): Promise<ActionRes
   }
 
   // Criar sessão segura HTTP-Only
+  await clearLoginIdentifierLimit('auth:customer-login', identifier);
   await createSession({
     userId: user.id,
     email: user.email,
@@ -87,6 +153,16 @@ export async function registerCustomerAction(formData: FormData): Promise<Action
   if (!fullName || !email || !rawPhone || !password) {
     return { success: false, message: 'Preencha todos os campos obrigatórios.' };
   }
+
+  if (formData.get('termsAccepted') !== 'true') {
+    return {
+      success: false,
+      message: 'É necessário aceitar os Termos e Condições e a Política de Privacidade.',
+    };
+  }
+
+  const limited = await checkRegisterRateLimit();
+  if (limited) return limited;
 
   // Validação de telefone angolano
   const phoneValidation = normalizeAngolaPhone(rawPhone);
@@ -128,6 +204,8 @@ export async function registerCustomerAction(formData: FormData): Promise<Action
     nif: nif || undefined,
     role: 'CUSTOMER',
     isActive: true,
+    termsAcceptedAt: new Date(),
+    termsVersion: TERMS_VERSION,
   });
 
   await createSession({
@@ -168,6 +246,16 @@ export async function registerPharmacyAction(formData: FormData): Promise<Action
   };
 
   // Validação estrita de todos os requisitos regulatórios
+  if (formData.get('termsAccepted') !== 'true') {
+    return {
+      success: false,
+      message: 'É necessário aceitar os Termos e Condições e a Política de Privacidade.',
+    };
+  }
+
+  const limited = await checkRegisterRateLimit();
+  if (limited) return limited;
+
   const validation = validatePharmacyRegistration(data);
   if (!validation.isValid) {
     return {
@@ -201,6 +289,8 @@ export async function registerPharmacyAction(formData: FormData): Promise<Action
     nif: data.nif,
     role: 'PHARMACY_OWNER',
     isActive: true,
+    termsAcceptedAt: new Date(),
+    termsVersion: TERMS_VERSION,
   });
 
   // 2. Cria perfil regulatório da farmácia com STATUS OBRIGATORIAMENTE PENDING
@@ -256,6 +346,9 @@ export async function loginPharmacyAction(formData: FormData): Promise<ActionRes
     return { success: false, message: 'Informe o e-mail institucional e a senha da farmácia.' };
   }
 
+  const limited = await checkLoginRateLimit('auth:pharmacy-login', email);
+  if (limited) return limited;
+
   const user = await db.user.findByEmailOrPhone(email);
   if (!user || user.role !== 'PHARMACY_OWNER') {
     return { success: false, message: 'Credenciais de farmácia inválidas ou não cadastradas.' };
@@ -275,6 +368,7 @@ export async function loginPharmacyAction(formData: FormData): Promise<ActionRes
     return { success: false, message: 'Perfil da farmácia não encontrado. Contacte o suporte técnico.' };
   }
 
+  await clearLoginIdentifierLimit('auth:pharmacy-login', email);
   await createSession({
     userId: user.id,
     email: user.email,
@@ -307,11 +401,22 @@ export async function loginAdminAction(formData: FormData): Promise<ActionRespon
     return { success: false, message: 'Informe as credenciais administrativas.' };
   }
 
+  const limited = await checkLoginRateLimit('auth:admin-login', email);
+  if (limited) return limited;
+
   // Verificação de Lista Branca de E-mails Autorizados
   const isAuthorizedEmail = DEFAULT_AUTHORIZED_ADMINS.includes(email);
   const user = await db.user.findByEmailOrPhone(email);
 
   if (!user || user.role !== 'ADMIN' || !isAuthorizedEmail) {
+    await writeAuditLog({
+      actorId: user?.id ?? null,
+      actorRole: user?.role ?? null,
+      action: 'ADMIN_LOGIN_DENIED',
+      entityType: 'User',
+      entityId: user?.id ?? null,
+      metadata: { attemptedEmail: email, reason: 'UNAUTHORIZED_ADMIN_EMAIL' },
+    });
     return {
       success: false,
       message: 'Acesso restrito negado. Este incidente de tentativa de acesso administrativo não autorizado é auditado.',
@@ -320,13 +425,30 @@ export async function loginAdminAction(formData: FormData): Promise<ActionRespon
 
   const isPasswordValid = await verifyPassword(password, user.passwordHash);
   if (!isPasswordValid) {
+    await writeAuditLog({
+      actorId: user.id,
+      actorRole: user.role,
+      action: 'ADMIN_LOGIN_DENIED',
+      entityType: 'User',
+      entityId: user.id,
+      metadata: { attemptedEmail: email, reason: 'INVALID_PASSWORD' },
+    });
     return { success: false, message: 'Credenciais administrativas incorretas.' };
   }
 
   if (!user.isActive) {
+    await writeAuditLog({
+      actorId: user.id,
+      actorRole: user.role,
+      action: 'ADMIN_LOGIN_DENIED',
+      entityType: 'User',
+      entityId: user.id,
+      metadata: { attemptedEmail: email, reason: 'INACTIVE_ACCOUNT' },
+    });
     return { success: false, message: 'Esta conta administrativa encontra-se desativada.' };
   }
 
+  await clearLoginIdentifierLimit('auth:admin-login', email);
   await createSession({
     userId: user.id,
     email: user.email,
@@ -352,6 +474,15 @@ export async function approvePharmacyAction(pharmacyId: string): Promise<ActionR
     return { success: false, message: 'Farmácia não encontrada.' };
   }
 
+  await writeAuditLog({
+    actorId: session.userId,
+    actorRole: session.role,
+    action: 'PHARMACY_APPROVED',
+    entityType: 'PharmacyProfile',
+    entityId: updated.id,
+    metadata: { tradeName: updated.tradeName, province: updated.province },
+  });
+
   revalidatePath('/dashboard/admin');
   return { success: true, message: `Farmácia "${updated.tradeName}" aprovada com sucesso para operar no CasaFarma.` };
 }
@@ -374,6 +505,15 @@ export async function rejectPharmacyAction(pharmacyId: string, reason: string): 
     return { success: false, message: 'Farmácia não encontrada.' };
   }
 
+  await writeAuditLog({
+    actorId: session.userId,
+    actorRole: session.role,
+    action: 'PHARMACY_REJECTED',
+    entityType: 'PharmacyProfile',
+    entityId: updated.id,
+    metadata: { tradeName: updated.tradeName, reason },
+  });
+
   revalidatePath('/dashboard/admin');
   return { success: true, message: `Farmácia "${updated.tradeName}" recusada. O proprietário foi notificado.` };
 }
@@ -395,6 +535,15 @@ export async function suspendPharmacyAction(pharmacyId: string, reason: string):
   if (!updated) {
     return { success: false, message: 'Farmácia não encontrada.' };
   }
+
+  await writeAuditLog({
+    actorId: session.userId,
+    actorRole: session.role,
+    action: 'PHARMACY_SUSPENDED',
+    entityType: 'PharmacyProfile',
+    entityId: updated.id,
+    metadata: { tradeName: updated.tradeName, reason },
+  });
 
   revalidatePath('/dashboard/admin');
   return { success: true, message: `Farmácia "${updated.tradeName}" suspensa cautelarmente.` };

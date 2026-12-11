@@ -7,6 +7,7 @@
 
 import { db, PharmacyOrderStatus } from '@/lib/db';
 import { getCurrentSession } from '@/lib/auth/session';
+import { writeAuditLog } from '@/lib/audit';
 import { revalidatePath } from 'next/cache';
 
 export interface ActionResponse {
@@ -255,9 +256,26 @@ export async function updateOrderStatusAction(
       };
     }
 
-    await db.order.updateStatus(orderId, newStatus, {
+    const updated = await db.order.updateStatus(orderId, newStatus, {
       reason: newStatus === 'CANCELLED' ? reason?.trim() || undefined : undefined,
       updatedBy: profile.responsavelTecnico,
+    });
+
+    const wasPaid = order.paymentDetails?.isPaid === true;
+    await writeAuditLog({
+      actorId: profile.userId,
+      actorRole: 'PHARMACY_OWNER',
+      action: 'ORDER_STATUS_CHANGED',
+      entityType: 'Order',
+      entityId: orderId,
+      metadata: {
+        orderNumber: order.orderNumber,
+        from: order.status,
+        to: newStatus,
+        reason: newStatus === 'CANCELLED' ? reason?.trim() || null : null,
+        refunded: newStatus === 'CANCELLED' && wasPaid,
+        refundedAt: newStatus === 'CANCELLED' && wasPaid ? updated?.paymentDetails?.refundedAt ?? null : null,
+      },
     });
 
     const refundSuffix =
@@ -311,6 +329,21 @@ export async function validateOrderPrescriptionAction(
     if (!updated) {
       return { success: false, message: 'Não foi possível registar a validação da receita.' };
     }
+
+    await writeAuditLog({
+      actorId: profile.userId,
+      actorRole: 'PHARMACY_OWNER',
+      action: decision === 'APPROVED' ? 'PRESCRIPTION_APPROVED' : 'PRESCRIPTION_REJECTED',
+      entityType: 'Order',
+      entityId: orderId,
+      metadata: {
+        orderNumber: order.orderNumber,
+        validatedBy: validatorLabel,
+        reason: decision === 'REJECTED' ? reason?.trim() || null : null,
+        stockRestored: decision === 'REJECTED',
+        refunded: decision === 'REJECTED' && order.paymentDetails?.isPaid === true,
+      },
+    });
 
     revalidatePath('/dashboard/pharmacy');
     revalidatePath('/orders');

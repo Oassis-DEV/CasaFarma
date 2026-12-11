@@ -3,7 +3,8 @@
 // ==============================================================================
 
 import React from 'react';
-import { LogOut } from 'lucide-react';
+import Link from 'next/link';
+import { LogOut, ShieldCheck } from 'lucide-react';
 import { getCurrentSession } from '@/lib/auth/session';
 import { db } from '@/lib/db';
 import { logoutAction } from '@/app/actions/auth';
@@ -76,6 +77,15 @@ export default async function PharmacyDashboardPage() {
                 Carteira OFA: {profile.carteiraProfissional}
               </span>
             </div>
+
+            <Link
+              href="/dashboard/security"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-surface/20 bg-surface/10 px-3 text-sm font-medium text-surface transition-colors hover:bg-surface/20"
+            >
+              <ShieldCheck size={16} aria-hidden />
+              <span className="hidden sm:inline">Segurança</span>
+              <span className="sr-only sm:hidden">Segurança</span>
+            </Link>
 
             <form action={logoutAction}>
               <Button

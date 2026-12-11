@@ -3,11 +3,12 @@
 // ==============================================================================
 // CasaFarma - Server Actions para o Testing & QA Control Center (/testing)
 // Permite alternância rápida de papéis, simulação de fluxos, testes automatizados
-// e inspeção/reset da base de dados em memória.
+// e inspeção/reset da base de dados PostgreSQL.
 // ==============================================================================
 
 import {
   db,
+  DbDeliveryZone,
   DbOrder,
   DbPharmacyProfile,
   DbProduct,
@@ -27,16 +28,22 @@ import { calculateDeliveryFee } from '@/lib/logistics/angolaDelivery';
 import { generateAngolaPaymentDetails } from '@/lib/payments/angolaPayments';
 import { formatOrderNotificationMessage } from '@/lib/notifications/orderNotifications';
 import { revalidatePath } from 'next/cache';
+import { demoModeEnabled } from '@/lib/auth/demoCredentials';
+import { writeAuditLog } from '@/lib/audit';
 
 /**
  * O Painel de Testes expõe impersonação de utilizadores e reset da base de dados.
  * Fica restrito a administradores autenticados em qualquer ambiente (dev ou produção).
  */
-async function assertQaAccess(): Promise<void> {
+async function assertQaAccess(): Promise<SessionPayload> {
+  if (!demoModeEnabled()) {
+    throw new Error('O Painel de Testes & QA está desativado neste ambiente.');
+  }
   const session = await getCurrentSession();
   if (!session || session.role !== 'ADMIN') {
     throw new Error('Acesso restrito: o Painel de Testes & QA só está disponível para administradores.');
   }
+  return session;
 }
 
 export interface SafeUserSnapshot {
@@ -55,6 +62,7 @@ export interface TestingSnapshot {
   pharmacies: DbPharmacyProfile[];
   products: DbProduct[];
   orders: (DbOrder & { pharmacy?: DbPharmacyProfile })[];
+  deliveryZones: DbDeliveryZone[];
 }
 
 export interface QaTestResult {
@@ -79,12 +87,13 @@ function sanitizeUsers(users: Awaited<ReturnType<typeof db.user.listAll>>): Safe
 }
 
 async function buildSnapshot(): Promise<TestingSnapshot> {
-  const [session, users, pharmacies, products, orders] = await Promise.all([
+  const [session, users, pharmacies, products, orders, deliveryZones] = await Promise.all([
     getCurrentSession(),
     db.user.listAll(),
     db.pharmacyProfile.listAll(),
     db.product.listAll(),
     db.order.listAll(),
+    db.deliveryZone.listActive(),
   ]);
 
   return {
@@ -93,6 +102,7 @@ async function buildSnapshot(): Promise<TestingSnapshot> {
     pharmacies,
     products,
     orders,
+    deliveryZones,
   };
 }
 
@@ -105,6 +115,7 @@ export async function switchPersonaAction(
   identifier: string
 ): Promise<{ success: boolean; message: string; snapshot: TestingSnapshot; recommendedPortal: string }> {
   await assertQaAccess();
+  const actor = await getCurrentSession();
   if (identifier === 'LOGOUT') {
     await destroySession();
     revalidatePath('/');
@@ -167,6 +178,19 @@ export async function switchPersonaAction(
   revalidatePath('/');
   revalidatePath('/testing');
   revalidatePath('/orders');
+
+  await writeAuditLog({
+    actorId: actor?.userId ?? null,
+    actorRole: actor?.role ?? null,
+    action: 'QA_IMPERSONATION',
+    entityType: 'User',
+    entityId: user.id,
+    metadata: {
+      identifier,
+      targetRole: user.role,
+      recommendedPortal,
+    },
+  });
   revalidatePath('/dashboard/customer');
   revalidatePath('/dashboard/pharmacy');
   revalidatePath('/dashboard/admin');
@@ -184,11 +208,11 @@ export async function setPharmacyStatusTestAction(
   status: VerificationStatus,
   reason?: string
 ): Promise<{ success: boolean; message: string; snapshot: TestingSnapshot }> {
-  await assertQaAccess();
+  const actor = await assertQaAccess();
   const updated = await db.pharmacyProfile.updateStatus(
     pharmacyId,
     status,
-    'admin-user-01',
+    actor.userId,
     status === 'REJECTED' || status === 'SUSPENDED'
       ? reason || 'Alterado via Painel de Testes QA'
       : undefined
@@ -222,14 +246,22 @@ export async function createTestOrderAction(params: {
   deliveryType: 'HOME_DELIVERY' | 'STORE_PICKUP';
 }): Promise<{ success: boolean; message: string; snapshot: TestingSnapshot }> {
   await assertQaAccess();
-  const customer = await db.user.findByEmailOrPhone('utente@casafarma.ao');
-  const productId = params.mode === 'PRESCRIPTION' ? 'prod-01' : 'prod-02';
-  const product = await db.product.findById(productId);
+  const [users, activeProducts, deliveryZones] = await Promise.all([
+    db.user.listAll(),
+    db.product.listActiveWithPharmacy(),
+    db.deliveryZone.listActive(),
+  ]);
+
+  const customer = users.find((u) => u.role === 'CUSTOMER' && u.isActive);
+  const wantPrescription = params.mode === 'PRESCRIPTION';
+  const product =
+    activeProducts.find((p) => p.requiresPrescription === wantPrescription && p.stock >= 1) ??
+    activeProducts.find((p) => p.requiresPrescription === wantPrescription);
 
   if (!customer || !product) {
     return {
       success: false,
-      message: 'Dados semente não encontrados para criar pedido de teste.',
+      message: 'Dados na base de dados insuficientes para criar pedido de teste (verifique se existem utentes e produtos ativos).',
       snapshot: await buildSnapshot(),
     };
   }
@@ -242,7 +274,12 @@ export async function createTestOrderAction(params: {
     };
   }
 
-  const deliveryCalc = calculateDeliveryFee(params.province, params.municipality, params.deliveryType);
+  const deliveryCalc = calculateDeliveryFee(
+    params.province,
+    params.municipality,
+    params.deliveryType,
+    deliveryZones
+  );
   const qty = 1;
   const subtotal = product.price * qty;
   const totalAmount = subtotal + deliveryCalc.fee;
@@ -297,8 +334,16 @@ export async function createTestOrderAction(params: {
 
   order.items[0].orderId = order.id;
 
-  // Decrement stock transactionally
-  await db.product.update(product.id, { stock: product.stock - qty });
+  // Reserva de stock atómica: o pedido só fica válido se a baixa tiver êxito.
+  const reserved = await db.product.decrementStock(product.id, qty);
+  if (!reserved) {
+    await db.order.delete(order.id);
+    return {
+      success: false,
+      message: `Produto "${product.name}" sem stock suficiente. Faça Reset DB ou reponha stock.`,
+      snapshot: await buildSnapshot(),
+    };
+  }
 
   revalidatePath('/testing');
   revalidatePath('/orders');
@@ -347,10 +392,23 @@ export async function validatePrescriptionTestAction(
   decision: 'APPROVED' | 'REJECTED'
 ): Promise<{ success: boolean; message: string; snapshot: TestingSnapshot }> {
   await assertQaAccess();
+  const existingOrder = await db.order.findById(orderId);
+  if (!existingOrder) {
+    return {
+      success: false,
+      message: 'Pedido não encontrado.',
+      snapshot: await buildSnapshot(),
+    };
+  }
+  const pharmacy = await db.pharmacyProfile.findById(existingOrder.pharmacyId);
+  const validatorLabel = pharmacy
+    ? `${pharmacy.responsavelTecnico} (${pharmacy.carteiraProfissional})`
+    : 'Responsável Técnico (OFA)';
+
   const updated = await db.order.validatePrescription(
     orderId,
     decision,
-    'Dra. Esperança Manuel (OFA-1482-AO)',
+    validatorLabel,
     decision === 'REJECTED' ? 'Receita expirada na simulação QA' : undefined
   );
 
@@ -404,7 +462,17 @@ export async function resetDatabaseTestAction(): Promise<{
   snapshot: TestingSnapshot;
 }> {
   await assertQaAccess();
+  const actor = await getCurrentSession();
   await resetSeedDatabase();
+
+  await writeAuditLog({
+    actorId: actor?.userId ?? null,
+    actorRole: actor?.role ?? null,
+    action: 'QA_DATABASE_RESET',
+    entityType: 'System',
+    entityId: null,
+    metadata: { dataset: 'demo-seed' },
+  });
 
   revalidatePath('/');
   revalidatePath('/testing');
@@ -416,7 +484,7 @@ export async function resetDatabaseTestAction(): Promise<{
 
   return {
     success: true,
-    message: 'Base de dados em memória restaurada para o estado inicial de fábrica (Seed).',
+    message: 'Base de dados restaurada para o estado inicial de fábrica (Seed).',
     snapshot: await buildSnapshot(),
   };
 }
@@ -475,6 +543,7 @@ export async function runAutomatedQaSuiteAction(): Promise<{
         fullName: 'QA User',
         phone: '+244923000000',
         role: 'CUSTOMER',
+        sessionVersion: 0,
       },
       300
     );
@@ -537,16 +606,18 @@ export async function runAutomatedQaSuiteAction(): Promise<{
     return `Bloqueou corretamente cadastro sem licenças (${res.errors.length} erros reportados).`;
   });
 
-  // 6. Angola Logistics Fee Calculator
-  await runCheck('qa-06', 'Logística Angola', 'Cálculo de Taxas (Luanda Zonas, Províncias & Click & Collect)', async () => {
-    const centro = calculateDeliveryFee('Luanda', 'Luanda Centro', 'HOME_DELIVERY');
-    const viana = calculateDeliveryFee('Luanda', 'Viana', 'HOME_DELIVERY');
-    const benguela = calculateDeliveryFee('Benguela', 'Benguela', 'HOME_DELIVERY');
-    const pickup = calculateDeliveryFee('Luanda', 'Talatona', 'STORE_PICKUP');
+  // 6. Angola Logistics Fee Calculator (usando zonas persistidas na BD)
+  await runCheck('qa-06', 'Logística Angola', 'Cálculo de Taxas a partir da BD (Luanda Zonas, Províncias & Click & Collect)', async () => {
+    const zones = await db.deliveryZone.listActive();
+    if (zones.length === 0) throw new Error('Nenhuma zona de entrega ativa na base de dados');
+    const centro = calculateDeliveryFee('Luanda', 'Luanda Centro', 'HOME_DELIVERY', zones);
+    const viana = calculateDeliveryFee('Luanda', 'Viana', 'HOME_DELIVERY', zones);
+    const benguela = calculateDeliveryFee('Benguela', 'Benguela', 'HOME_DELIVERY', zones);
+    const pickup = calculateDeliveryFee('Luanda', 'Talatona', 'STORE_PICKUP', zones);
     if (centro.fee !== 1000 || viana.fee !== 2500 || benguela.fee !== 3500 || pickup.fee !== 0) {
       throw new Error(`Taxas inesperadas: ${centro.fee}/${viana.fee}/${benguela.fee}/${pickup.fee}`);
     }
-    return `Centro=${centro.fee} Kz, Viana=${viana.fee} Kz, Benguela=${benguela.fee} Kz, Click&Collect=${pickup.fee} Kz.`;
+    return `${zones.length} zonas da BD: Centro=${centro.fee} Kz, Viana=${viana.fee} Kz, Benguela=${benguela.fee} Kz, Click&Collect=${pickup.fee} Kz.`;
   });
 
   // 7. Angola Payment Generator
@@ -577,16 +648,21 @@ export async function runAutomatedQaSuiteAction(): Promise<{
 
   // 9. Transactional Stock Integrity (Order Create -> Stock Decrement -> Cancel -> Stock Restore)
   await runCheck('qa-09', 'Transações & Stock', 'Decréscimo de Stock e Reposição Automática ao Cancelar', async () => {
-    const targetProduct = await db.product.findById('prod-02');
-    if (!targetProduct) throw new Error('Produto prod-02 não encontrado');
+    const [activeProducts, users] = await Promise.all([
+      db.product.listActiveWithPharmacy(),
+      db.user.listAll(),
+    ]);
+    const targetProduct = activeProducts.find((p) => !p.requiresPrescription && p.stock >= 2) ?? activeProducts.find((p) => p.stock >= 2);
+    const customer = users.find((u) => u.role === 'CUSTOMER' && u.isActive);
+    if (!targetProduct || !customer) throw new Error('Dados insuficientes na BD para testar reserva de stock');
     const stockBefore = targetProduct.stock;
 
     // Simular criação + decremento
     const testOrder = await db.order.create({
       orderNumber: `CF-QA-${Date.now()}`,
-      customerId: 'customer-user-01',
-      customerName: 'QA Runner',
-      customerPhone: '+244933555666',
+      customerId: customer.id,
+      customerName: customer.fullName,
+      customerPhone: customer.phone,
       pharmacyId: targetProduct.pharmacyId,
       status: 'PENDING',
       requiresPrescription: false,
@@ -615,10 +691,9 @@ export async function runAutomatedQaSuiteAction(): Promise<{
         },
       ],
     });
-    await db.product.update(targetProduct.id, { stock: stockBefore - 2 });
+    await db.product.decrementStock(targetProduct.id, 2);
     const afterCreate = await db.product.findById(targetProduct.id);
-    // Guardar o valor primitivo: o store devolve a referência viva do produto e
-    // o cancelamento abaixo repõe o stock no mesmo objeto.
+    // Guardar o valor primitivo antes do cancelamento repor o stock.
     const stockAfterCreate = afterCreate?.stock;
 
     // Cancelar e validar reposição
@@ -631,23 +706,24 @@ export async function runAutomatedQaSuiteAction(): Promise<{
       );
     }
 
-    // Remove a encomenda de teste para não poluir o store em memória.
+    // Remove a encomenda de teste para não poluir a base de dados.
     await db.order.delete(testOrder.id);
 
-    return `Stock verificado: ${stockBefore} → ${stockAfterCreate} (pedido) → ${afterCancel.stock} (cancelado).`;
+    return `Stock (${targetProduct.name}) verificado: ${stockBefore} → ${stockAfterCreate} (pedido) → ${afterCancel.stock} (cancelado).`;
   });
 
   // 10. Notifications Formatting
   await runCheck('qa-10', 'Notificações Angola', 'Templates SMS & WhatsApp para Todos os Eventos', async () => {
-    const sampleOrder = await db.order.findById('ord-001');
-    if (!sampleOrder) throw new Error('Encomenda semente ord-001 não encontrada');
+    const orders = await db.order.listAll();
+    const sampleOrder = orders[0];
+    if (!sampleOrder) throw new Error('Nenhuma encomenda encontrada na base de dados');
     const msg = formatOrderNotificationMessage(sampleOrder, 'OUT_FOR_DELIVERY', {
-      pharmacyName: 'Farmácia Central de Luanda',
+      pharmacyName: sampleOrder.pharmacy?.tradeName || 'Farmácia Parceira',
     });
     if (!msg.sms.includes(sampleOrder.orderNumber) || !msg.whatsapp.includes('CasaFarma')) {
       throw new Error('Formatação de SMS/WhatsApp inválida');
     }
-    return `Templates SMS (${msg.sms.length} chars) e WhatsApp validados com número do pedido.`;
+    return `Templates SMS (${msg.sms.length} chars) e WhatsApp validados com o pedido #${sampleOrder.orderNumber}.`;
   });
 
   return {

@@ -103,6 +103,17 @@ export default function Home() {
       </main>
 
       <footer className="border-t border-border bg-surface py-6 text-center text-xs text-text-muted">
+        <nav aria-label="Informação legal" className="mb-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+          <Link href="/legal/terms" className="font-medium text-text-secondary hover:text-brand hover:underline">
+            Termos e Condições
+          </Link>
+          <Link href="/legal/privacy" className="font-medium text-text-secondary hover:text-brand hover:underline">
+            Privacidade
+          </Link>
+          <Link href="/legal/cookies" className="font-medium text-text-secondary hover:text-brand hover:underline">
+            Cookies
+          </Link>
+        </nav>
         © 2026 CasaFarma Angola. Plataforma em conformidade com as diretrizes do Ministério da
         Saúde da República de Angola (MINSA).
       </footer>

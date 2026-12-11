@@ -3,7 +3,7 @@
 // Simulação com templates padronizados para o mercado angolano (Unitel / Africell / Movicel)
 // ==============================================================================
 
-import { DbOrder, PharmacyOrderStatus } from '@/lib/db';
+import type { DbOrder, PharmacyOrderStatus } from '@/lib/db';
 
 export type NotificationChannel = 'SMS' | 'WHATSAPP';
 
@@ -68,18 +68,35 @@ export function formatOrderNotificationMessage(
   }
 }
 
+export interface NotificationChannelPreferences {
+  sms: boolean;
+  whatsapp: boolean;
+}
+
 /**
- * Simula o envio de SMS e WhatsApp e grava no log do pedido
+ * Simula o envio de SMS e WhatsApp e grava no log do pedido, respeitando
+ * as preferências de notificação do utente (opt-in por canal).
  */
 export async function dispatchOrderNotification(
   order: DbOrder,
   event: OrderNotificationRecord['event'],
-  extraDetails?: { pharmacyName?: string; cancellationReason?: string }
+  extraDetails?: {
+    pharmacyName?: string;
+    cancellationReason?: string;
+    preferences?: NotificationChannelPreferences;
+  }
 ): Promise<OrderNotificationRecord[]> {
-  const { sms, whatsapp } = formatOrderNotificationMessage(order, event, extraDetails);
+  const prefs = extraDetails?.preferences ?? { sms: true, whatsapp: true };
+  if (!prefs.sms && !prefs.whatsapp) {
+    return [];
+  }
 
-  const notifications: OrderNotificationRecord[] = [
-    {
+  const { sms, whatsapp } = formatOrderNotificationMessage(order, event, extraDetails);
+  const notifications: OrderNotificationRecord[] = [];
+  const now = new Date();
+
+  if (prefs.sms) {
+    notifications.push({
       id: `notif-sms-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       orderId: order.id,
       orderNumber: order.orderNumber,
@@ -89,9 +106,12 @@ export async function dispatchOrderNotification(
       status: 'SENT',
       event,
       message: sms,
-      sentAt: new Date(),
-    },
-    {
+      sentAt: now,
+    });
+  }
+
+  if (prefs.whatsapp) {
+    notifications.push({
       id: `notif-wa-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       orderId: order.id,
       orderNumber: order.orderNumber,
@@ -101,9 +121,9 @@ export async function dispatchOrderNotification(
       status: 'SENT',
       event,
       message: whatsapp,
-      sentAt: new Date(),
-    },
-  ];
+      sentAt: now,
+    });
+  }
 
   // Em ambiente de produção, aqui chamaria a API da Unitel/Twilio/Infobip/WhatsApp Cloud API
   return notifications;

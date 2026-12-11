@@ -25,6 +25,7 @@ export default function RegisterCustomerPage() {
   const [phone, setPhone] = useState('+244 9');
   const [nif, setNif] = useState('');
   const [password, setPassword] = useState('');
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,6 +38,7 @@ export default function RegisterCustomerPage() {
     formData.append('phone', phone);
     formData.append('password', password);
     if (nif) formData.append('nif', nif);
+    formData.append('termsAccepted', acceptedTerms ? 'true' : 'false');
 
     try {
       const result = await registerCustomerAction(formData);
@@ -131,6 +133,28 @@ export default function RegisterCustomerPage() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
+
+        <label className="flex items-start gap-2.5 rounded-md border border-border bg-surface-alt p-3 text-xs leading-relaxed text-text-secondary">
+          <input
+            type="checkbox"
+            name="termsAccepted"
+            required
+            checked={acceptedTerms}
+            onChange={(e) => setAcceptedTerms(e.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 accent-brand"
+          />
+          <span>
+            Li e aceito os{' '}
+            <Link href="/legal/terms" className="font-medium text-brand hover:underline">
+              Termos e Condições
+            </Link>{' '}
+            e a{' '}
+            <Link href="/legal/privacy" className="font-medium text-brand hover:underline">
+              Política de Privacidade
+            </Link>
+            , incluindo o tratamento de dados necessário à validação de receitas médicas.
+          </span>
+        </label>
 
         <Button type="submit" size="lg" disabled={loading} className="w-full gap-2">
           {loading && <Spinner size={18} />}

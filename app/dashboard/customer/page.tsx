@@ -11,8 +11,10 @@ import {
   ArrowRight,
   FileCheck2,
   LogOut,
+  MapPin,
   Package,
   PackageCheck,
+  ShieldCheck,
   ShoppingBag,
   User,
 } from 'lucide-react';
@@ -36,7 +38,10 @@ export default async function CustomerDashboardPage() {
     redirect('/auth/login');
   }
 
-  const customerOrders = await db.order.listByCustomer(session.userId);
+  const [customerOrders, addressesCount] = await Promise.all([
+    db.order.listByCustomer(session.userId),
+    db.address.listByUser(session.userId).then((list) => list.length),
+  ]);
 
   const activeOrdersCount = customerOrders.filter(
     (o) => o.status !== 'COMPLETED' && o.status !== 'CANCELLED'
@@ -79,12 +84,30 @@ export default async function CustomerDashboardPage() {
             </Link>
 
             <Link
+              href="/dashboard/customer/addresses"
+              className={buttonClasses({ variant: 'ghost', className: 'gap-1.5 px-3' })}
+            >
+              <MapPin size={16} aria-hidden />
+              <span className="hidden sm:inline">Moradas ({addressesCount})</span>
+              <span className="sr-only sm:hidden">Moradas</span>
+            </Link>
+
+            <Link
               href="/dashboard/customer/profile"
               className={buttonClasses({ variant: 'ghost', className: 'gap-1.5 px-3' })}
             >
               <User size={16} aria-hidden />
               <span className="hidden sm:inline">Perfil</span>
               <span className="sr-only sm:hidden">Perfil</span>
+            </Link>
+
+            <Link
+              href="/dashboard/security"
+              className={buttonClasses({ variant: 'ghost', className: 'gap-1.5 px-3' })}
+            >
+              <ShieldCheck size={16} aria-hidden />
+              <span className="hidden sm:inline">Segurança</span>
+              <span className="sr-only sm:hidden">Segurança</span>
             </Link>
 
             <Link

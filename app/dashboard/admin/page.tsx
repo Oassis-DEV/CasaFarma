@@ -4,8 +4,9 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { FlaskConical, LogOut, ShieldCheck } from 'lucide-react';
+import { FlaskConical, LogOut, ScrollText, ShieldCheck } from 'lucide-react';
 import { getCurrentSession } from '@/lib/auth/session';
+import { demoModeEnabled } from '@/lib/auth/demoCredentials';
 import { db } from '@/lib/db';
 import { logoutAction } from '@/app/actions/auth';
 import { redirect } from 'next/navigation';
@@ -30,6 +31,7 @@ export default async function AdminDashboardPage() {
   const allOrders = await db.order.listAll();
   const totalUsers = await db.user.countAll();
   const totalProducts = await db.product.countAll();
+  const showQaCenter = demoModeEnabled();
 
   return (
     <div className="flex min-h-screen flex-col bg-surface">
@@ -63,17 +65,45 @@ export default async function AdminDashboardPage() {
               <span className="block font-mono text-xs text-surface/50">{session.email}</span>
             </div>
 
+            {showQaCenter ? (
+              <Link
+                href="/testing"
+                className={buttonClasses({
+                  variant: 'secondary',
+                  className:
+                    'gap-1.5 border-surface/20 bg-surface/10 px-3 text-surface hover:bg-surface/20',
+                })}
+              >
+                <FlaskConical size={16} aria-hidden />
+                <span className="hidden sm:inline">Centro de QA</span>
+                <span className="sr-only sm:hidden">Centro de QA</span>
+              </Link>
+            ) : null}
+
             <Link
-              href="/testing"
+              href="/dashboard/admin/audit"
               className={buttonClasses({
                 variant: 'secondary',
                 className:
                   'gap-1.5 border-surface/20 bg-surface/10 px-3 text-surface hover:bg-surface/20',
               })}
             >
-              <FlaskConical size={16} aria-hidden />
-              <span className="hidden sm:inline">Centro de QA</span>
-              <span className="sr-only sm:hidden">Centro de QA</span>
+              <ScrollText size={16} aria-hidden />
+              <span className="hidden sm:inline">Auditoria</span>
+              <span className="sr-only sm:hidden">Auditoria</span>
+            </Link>
+
+            <Link
+              href="/dashboard/security"
+              className={buttonClasses({
+                variant: 'secondary',
+                className:
+                  'gap-1.5 border-surface/20 bg-surface/10 px-3 text-surface hover:bg-surface/20',
+              })}
+            >
+              <ShieldCheck size={16} aria-hidden />
+              <span className="hidden sm:inline">Segurança</span>
+              <span className="sr-only sm:hidden">Segurança</span>
             </Link>
 
             <form action={logoutAction}>

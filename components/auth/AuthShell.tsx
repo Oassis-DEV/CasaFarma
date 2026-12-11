@@ -72,6 +72,17 @@ export function AuthShell({
       </main>
 
       <footer className="border-t border-border py-4 text-center text-xs text-text-muted">
+        <nav aria-label="Informação legal" className="mb-1.5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+          <Link href="/legal/terms" className="font-medium text-text-secondary hover:text-brand hover:underline">
+            Termos
+          </Link>
+          <Link href="/legal/privacy" className="font-medium text-text-secondary hover:text-brand hover:underline">
+            Privacidade
+          </Link>
+          <Link href="/legal/cookies" className="font-medium text-text-secondary hover:text-brand hover:underline">
+            Cookies
+          </Link>
+        </nav>
         © 2026 CasaFarma Angola. Plataforma em conformidade com as normas do MINSA/ARMED.
       </footer>
     </div>

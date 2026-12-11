@@ -37,6 +37,12 @@ yarn-error.log*
 # vercel
 .vercel
 
+# postgres local de desenvolvimento (embedded-postgres)
+/.pgdata
+
+# backups locais da base de dados
+/.backups
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

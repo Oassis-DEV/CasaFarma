@@ -157,7 +157,8 @@ export interface DeliveryCalculationResult {
 export function calculateDeliveryFee(
   province: string,
   municipality: string,
-  deliveryType: 'HOME_DELIVERY' | 'STORE_PICKUP'
+  deliveryType: 'HOME_DELIVERY' | 'STORE_PICKUP',
+  zones: readonly DeliveryZone[] = LUANDA_DELIVERY_ZONES
 ): DeliveryCalculationResult {
   if (deliveryType === 'STORE_PICKUP') {
     return {
@@ -176,7 +177,7 @@ export function calculateDeliveryFee(
   // Caso seja Luanda, procurar pela zona específica. Um município vazio não
   // deve corresponder a nenhuma zona (o `includes('')` casaria com tudo).
   if (cleanProvince === 'luanda' && cleanMunicipality) {
-    for (const zone of LUANDA_DELIVERY_ZONES) {
+    for (const zone of zones) {
       const matchMun = zone.municipalities.some((m) =>
         cleanMunicipality.includes(m.toLowerCase()) || m.toLowerCase().includes(cleanMunicipality)
       );

@@ -6,9 +6,24 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "check": "bun run typecheck && bun run lint",
+    "db:dev": "bun scripts/dev-db.ts",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:seed": "bun prisma/seed.ts",
+    "db:setup": "prisma migrate deploy && bun prisma/seed.ts",
+    "db:create-admin": "bun scripts/create-admin.ts",
+    "db:smoke": "bun scripts/smoke-db.ts",
+    "db:backup": "bun scripts/backup-db.ts",
+    "db:restore": "bun scripts/restore-db.ts",
+    "db:reset": "prisma migrate reset --force",
+    "db:studio": "prisma studio"
   },
   "dependencies": {
+    "@prisma/client": "^6.19.3",
     "lucide-react": "^1.87.0",
     "next": "16.5.0",
     "react": "19.3.0",
@@ -19,9 +34,15 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "embedded-postgres": "^19.0.0-beta.20",
     "eslint": "^9",
     "eslint-config-next": "16.5.0",
+    "prisma": "^6.19.3",
     "tailwindcss": "^4",
+    "tsx": "^4.23.15",
     "typescript": "^5"
+  },
+  "prisma": {
+    "seed": "bun prisma/seed.ts"
   }
 }

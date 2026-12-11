@@ -10,6 +10,12 @@ import { normalizeAngolaPhone } from '@/lib/auth/validators';
 import { db, DbOrderItem, PharmacyOrderStatus, DbOrder, DbPharmacyProfile } from '@/lib/db';
 import { calculateDeliveryFee } from '@/lib/logistics/angolaDelivery';
 import { generateAngolaPaymentDetails } from '@/lib/payments/angolaPayments';
+import { writeAuditLog } from '@/lib/audit';
+import {
+  consumeRateLimit,
+  rateLimitKey,
+  RATE_LIMITS,
+} from '@/lib/security/rateLimit';
 import { revalidatePath } from 'next/cache';
 
 interface CartItemPayload {
@@ -30,6 +36,8 @@ interface PlaceOrderResult {
   orderNumber?: string;
   orderId?: string;
   orderIds?: string[];
+  code?: 'RATE_LIMITED';
+  retryAfterSeconds?: number;
 }
 
 const ALLOWED_PAYMENT_METHODS = [
@@ -54,6 +62,20 @@ export async function placeOrderAction(formData: FormData): Promise<PlaceOrderRe
   const session = await getCurrentSession();
   if (!session || session.role !== 'CUSTOMER') {
     return { success: false, error: 'Deve iniciar sessão como utente para realizar encomendas.' };
+  }
+
+  const rate = await consumeRateLimit(
+    rateLimitKey('order:create:user', session.userId),
+    RATE_LIMITS.checkoutUser
+  );
+  if (!rate.allowed) {
+    const minutes = Math.max(1, Math.ceil(rate.retryAfterSeconds / 60));
+    return {
+      success: false,
+      code: 'RATE_LIMITED',
+      retryAfterSeconds: rate.retryAfterSeconds,
+      error: `Demasiados pedidos em pouco tempo. Tente novamente em ${minutes} minuto(s).`,
+    };
   }
 
   // 2. Extrair dados do FormData
@@ -214,8 +236,9 @@ export async function placeOrderAction(formData: FormData): Promise<PlaceOrderRe
     }
   }
 
-  // 7. Cálculo logístico oficial de Angola por Município / Província
-  const deliveryCalc = calculateDeliveryFee(province, municipality, deliveryType);
+  // 7. Cálculo logístico oficial de Angola por Município / Província (zonas da BD)
+  const deliveryZones = await db.deliveryZone.listActive();
+  const deliveryCalc = calculateDeliveryFee(province, municipality, deliveryType, deliveryZones);
   const deliveryFee = deliveryCalc.fee;
 
   // 8. Reservar stock de forma atómica antes de criar as encomendas.
@@ -225,12 +248,7 @@ export async function placeOrderAction(formData: FormData): Promise<PlaceOrderRe
 
   const releaseReservedStock = async () => {
     for (const reservation of reservedStock) {
-      const product = await db.product.findById(reservation.productId);
-      if (product) {
-        await db.product.update(reservation.productId, {
-          stock: product.stock + reservation.quantity,
-        });
-      }
+      await db.product.incrementStock(reservation.productId, reservation.quantity);
     }
     reservedStock.length = 0;
   };
@@ -321,6 +339,21 @@ export async function placeOrderAction(formData: FormData): Promise<PlaceOrderRe
         orderItem.orderId = order.id;
       }
 
+      await writeAuditLog({
+        actorId: session.userId,
+        actorRole: 'CUSTOMER',
+        action: 'ORDER_CREATED',
+        entityType: 'Order',
+        entityId: order.id,
+        metadata: {
+          orderNumber: order.orderNumber,
+          pharmacyId,
+          totalAmount,
+          paymentMethod,
+          requiresPrescription: pharmacyHasPrescription,
+        },
+      });
+
       orderNumbers.push(orderNumber);
       createdOrderIds.push(order.id);
     }
@@ -408,6 +441,20 @@ export async function cancelCustomerOrderAction(
     // automaticamente o reembolso (fonte única de verdade para todos os atores).
     const wasPaid = order.paymentDetails?.isPaid === true;
 
+    await writeAuditLog({
+      actorId: session.userId,
+      actorRole: 'CUSTOMER',
+      action: 'ORDER_CANCELLED',
+      entityType: 'Order',
+      entityId: orderId,
+      metadata: {
+        orderNumber: order.orderNumber,
+        reason: reason || 'Cancelamento solicitado pelo cliente.',
+        from: order.status,
+        refunded: wasPaid,
+      },
+    });
+
     revalidatePath('/dashboard/customer');
     revalidatePath('/orders');
     return {
@@ -463,6 +510,19 @@ export async function simulateCustomerPaymentAction(
     }
 
     await db.order.confirmPayment(orderId);
+
+    await writeAuditLog({
+      actorId: session.userId,
+      actorRole: 'CUSTOMER',
+      action: 'PAYMENT_CONFIRMED',
+      entityType: 'Order',
+      entityId: orderId,
+      metadata: {
+        orderNumber: order.orderNumber,
+        paymentMethod: order.paymentMethod,
+        amount: order.totalAmount,
+      },
+    });
 
     revalidatePath('/dashboard/customer');
     revalidatePath('/orders');

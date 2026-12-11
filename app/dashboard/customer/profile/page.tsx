@@ -7,12 +7,14 @@ import React from 'react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
-import { ArrowLeft, ShieldCheck, User } from 'lucide-react';
+import { ArrowLeft, ArrowRight, MapPin, ShieldCheck, User } from 'lucide-react';
 import { getCurrentSession } from '@/lib/auth/session';
 import { db } from '@/lib/db';
 import { Alert } from '@/components/ui/Alert';
+import { buttonClasses } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { formatDate } from '@/lib/utils/format';
+import NotificationPreferencesForm from './NotificationPreferencesForm';
 import ProfileForm from './ProfileForm';
 
 export const instant = false;
@@ -31,7 +33,10 @@ export default async function CustomerProfilePage() {
     redirect('/auth/login?redirect=/dashboard/customer/profile');
   }
 
-  const user = await db.user.findById(session.userId);
+  const [user, addresses] = await Promise.all([
+    db.user.findById(session.userId),
+    db.address.listByUser(session.userId),
+  ]);
   if (!user) {
     redirect('/auth/login');
   }
@@ -72,6 +77,33 @@ export default async function CustomerProfilePage() {
             initialNif={user.nif ?? ''}
             email={user.email}
           />
+        </Card>
+
+        <Card className="p-5 sm:p-6">
+          <NotificationPreferencesForm
+            initialNotifySms={user.notifySms}
+            initialNotifyWhatsapp={user.notifyWhatsapp}
+            phone={user.phone}
+          />
+        </Card>
+
+        <Card className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center sm:p-6">
+          <div className="space-y-1">
+            <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-ink">
+              <MapPin size={16} className="text-brand" aria-hidden />
+              Livro de endereços ({addresses.length})
+            </h2>
+            <p className="text-sm text-text-secondary">
+              Guarde as suas moradas habituais em Angola para preencher automaticamente o checkout.
+            </p>
+          </div>
+          <Link
+            href="/dashboard/customer/addresses"
+            className={buttonClasses({ variant: 'secondary', className: 'shrink-0 gap-1.5' })}
+          >
+            Gerir moradas
+            <ArrowRight size={16} aria-hidden />
+          </Link>
         </Card>
 
         <Card className="space-y-3 p-5">

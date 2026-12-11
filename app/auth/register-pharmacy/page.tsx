@@ -49,6 +49,7 @@ export default function RegisterPharmacyPage() {
   const [districtOrBairro, setDistrictOrBairro] = useState('');
   const [street, setStreet] = useState('');
   const [referencePoint, setReferencePoint] = useState('');
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -80,6 +81,7 @@ export default function RegisterPharmacyPage() {
     formData.append('districtOrBairro', districtOrBairro);
     formData.append('street', street);
     formData.append('referencePoint', referencePoint);
+    formData.append('termsAccepted', acceptedTerms ? 'true' : 'false');
 
     try {
       const result = await registerPharmacyAction(formData);
@@ -319,6 +321,32 @@ export default function RegisterPharmacyPage() {
         </Section>
 
         <div className="space-y-3 border-t border-border pt-4">
+          <label className="flex items-start gap-2.5 rounded-md border border-border bg-surface-alt p-3 text-xs leading-relaxed text-text-secondary">
+            <input
+              type="checkbox"
+              name="termsAccepted"
+              required
+              checked={acceptedTerms}
+              onChange={(e) => setAcceptedTerms(e.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-brand"
+            />
+            <span>
+              Em nome da farmácia, li e aceito os{' '}
+              <Link href="/legal/terms" className="font-medium text-brand hover:underline">
+                Termos e Condições
+              </Link>
+              , a{' '}
+              <Link href="/legal/privacy" className="font-medium text-brand hover:underline">
+                Política de Privacidade
+              </Link>{' '}
+              e a{' '}
+              <Link href="/legal/cookies" className="font-medium text-brand hover:underline">
+                Política de Cookies
+              </Link>
+              .
+            </span>
+          </label>
+
           <Button type="submit" size="lg" disabled={loading} className="w-full gap-2">
             {loading && <Spinner size={18} />}
             Enviar

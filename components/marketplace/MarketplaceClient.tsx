@@ -47,6 +47,34 @@ export default function MarketplaceClient({ initialProducts }: Props) {
     return Array.from(set).sort();
   }, [initialProducts]);
 
+  // Termos rápidos derivados do catálogo real na BD (sem lista estática).
+  const frequentTerms = useMemo(() => {
+    const terms: string[] = [];
+    const seen = new Set<string>();
+    const addTerm = (raw: string) => {
+      const value = raw.trim();
+      const key = value.toLowerCase();
+      if (!value || seen.has(key)) return;
+      seen.add(key);
+      terms.push(value);
+    };
+
+    for (const product of initialProducts) {
+      const primaryToken = product.name.split(/\s+/)[0] || '';
+      if (primaryToken.length >= 4) addTerm(primaryToken);
+      if (terms.length >= 5) break;
+    }
+
+    if (terms.length < 5) {
+      for (const product of initialProducts) {
+        addTerm(product.category);
+        if (terms.length >= 5) break;
+      }
+    }
+
+    return terms;
+  }, [initialProducts]);
+
   const filteredProducts = useMemo(() => {
     return initialProducts
       .filter((product) => {
@@ -158,21 +186,23 @@ export default function MarketplaceClient({ initialProducts }: Props) {
             }
           />
 
-          <div className="space-y-2">
-            <span className="block text-sm font-medium text-text-muted">Buscas frequentes:</span>
-            <div className="flex flex-wrap gap-2">
-              {['Paracetamol', 'Coartem', 'Amoxicilina', 'Malária', 'Ibuprofeno'].map((term) => (
-                <button
-                  key={term}
-                  type="button"
-                  onClick={() => setSearchTerm(term)}
-                  className="min-h-11 rounded-md border border-border bg-surface-raised px-3 text-sm font-medium text-text-secondary transition-colors hover:border-border-strong hover:text-ink"
-                >
-                  {term}
-                </button>
-              ))}
+          {frequentTerms.length > 0 ? (
+            <div className="space-y-2">
+              <span className="block text-sm font-medium text-text-muted">Buscas frequentes:</span>
+              <div className="flex flex-wrap gap-2">
+                {frequentTerms.map((term) => (
+                  <button
+                    key={term}
+                    type="button"
+                    onClick={() => setSearchTerm(term)}
+                    className="min-h-11 rounded-md border border-border bg-surface-raised px-3 text-sm font-medium text-text-secondary transition-colors hover:border-border-strong hover:text-ink"
+                  >
+                    {term}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          ) : null}
         </div>
       </section>
 

@@ -58,8 +58,8 @@ CasaFarma provides a complete digital ecosystem with role-based access for three
 
 ### Backend & Data
 
-- Prisma ORM with hybrid in-memory persistence
-- Custom in-memory global store for runtime data during development
+- Prisma ORM with PostgreSQL persistence and versioned migrations
+- Embedded PostgreSQL for local development (`.pgdata`)
 - Session management with HMAC-signed tokens
 - Proxy-based RBAC security layer (proxy.ts)
 

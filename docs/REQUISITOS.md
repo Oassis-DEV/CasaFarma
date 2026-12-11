@@ -55,8 +55,8 @@ Convenção de identificação: `RF-<MÓDULO>-<NÚMERO>`. Cada linha indica o fi
 | RF-AUT-02 | Login de utente por e-mail **ou** telefone angolano | `app/actions/auth.ts` → `loginCustomerAction`; `lib/db.ts` → `user.findByEmailOrPhone` | Normaliza `+244`, `244`, `00244` e os 9 dígitos nacionais antes de comparar |
 | RF-AUT-03 | Login de farmácia por e-mail institucional | `app/actions/auth.ts` → `loginPharmacyAction` | Verifica papel `PHARMACY_OWNER`, conta ativa e estado de verificação |
 | RF-AUT-04 | Login de administrador apenas para e-mails autorizados | `app/actions/auth.ts` → `loginAdminAction`; `lib/auth/constants.ts` → `DEFAULT_AUTHORIZED_ADMINS` | Lista de admins autorizados e verificação de papel `ADMIN` |
-| RF-AUT-05 | Registo de utente | `app/auth/register/page.tsx`; `app/actions/auth.ts` → `registerCustomerAction` | Campos: nome completo, e-mail, telefone, NIF opcional, palavra-passe |
-| RF-AUT-06 | Registo de farmácia com documentação regulatória | `app/auth/register-pharmacy/page.tsx`; `app/actions/auth.ts` → `registerPharmacyAction`; `lib/auth/validators.ts` → `validatePharmacyRegistration` | Nome comercial, denominação social, NIF, alvará, licença MINSA, RT, carteira OFA e endereço completo |
+| RF-AUT-05 | Registo de utente | `app/auth/register/page.tsx`; `app/actions/auth.ts` → `registerCustomerAction` | Campos: nome completo, e-mail, telefone, NIF opcional, palavra-passe, aceitação obrigatória dos Termos/Privacidade |
+| RF-AUT-06 | Registo de farmácia com documentação regulatória | `app/auth/register-pharmacy/page.tsx`; `app/actions/auth.ts` → `registerPharmacyAction`; `lib/auth/validators.ts` → `validatePharmacyRegistration` | Nome comercial, denominação social, NIF, alvará, licença MINSA, RT, carteira OFA, endereço completo e aceitação dos documentos legais |
 | RF-AUT-07 | Política de palavra-passe forte | `lib/auth/validators.ts` → `validatePasswordStrength` | Mínimo 8 caracteres, maiúscula, minúscula e dígito |
 | RF-AUT-08 | Normalização e validação de telefone angolano | `lib/auth/validators.ts` → `normalizeAngolaPhone` | Aceita `9XXXXXXXX`, `+2449XXXXXXXX`, `2449XXXXXXXX` e `002449XXXXXXXX`; devolve `+244…` |
 | RF-AUT-09 | Validação de NIF angolano | `lib/auth/validators.ts` → `validateAngolaNIF` | Exige exatamente 10 dígitos numéricos |
@@ -344,16 +344,18 @@ Convenção de identificação: `RF-<MÓDULO>-<NÚMERO>`. Cada linha indica o fi
 
 | ID | Requisito | Implementação principal | Detalhe verificável |
 |---|---|---|---|
-| RF-DB-01 | Base em memória partilhada entre bundles | `lib/db.ts` → `usersMap`, `pharmaciesMap`, `productsMap`, `ordersMap` | Mapas guardados em `globalThis` |
-| RF-DB-02 | Seed idempotente e concorrente-seguro | `lib/db.ts` → `ensureSeedData`, `seedDatabase` | Promessa única em `global.__casafarma_seed_promise` |
-| RF-DB-03 | Datas de seed estáveis | `lib/db.ts` → `SEED_REFERENCE_MS` | Evita `Date.now()` no build/prerender |
-| RF-DB-04 | Contas de demonstração | `seedDatabase` | Admin, farmácia aprovada, farmácia pendente e utente |
+| RF-DB-01 | Persistência PostgreSQL com Prisma | `lib/db.ts`, `lib/db/client.ts` | Todas as entidades em tabelas; cliente singleton por processo |
+| RF-DB-02 | Seed explícito e idempotente | `prisma/seed.ts` → `seedDatabase` | `upsert` por id; bloqueado em produção salvo `ALLOW_DEMO_SEED=true` |
+| RF-DB-03 | Datas de seed estáveis | `lib/db/seed.ts` → `SEED_REFERENCE_MS` | Evita `Date.now()` no build/prerender |
+| RF-DB-04 | Contas de demonstração | `seedDatabase` | Admin, farmácias e utentes; só com `ALLOW_DEMO_SEED` ativo |
 | RF-DB-05 | Catálogo semente | `seedDatabase` | Produtos com preço, stock, DCI e flag de receita |
 | RF-DB-06 | Encomendas semente | `seedDatabase` | `ord-001` a `ord-004`, em estados diferentes |
-| RF-DB-07 | Reset para QA | `resetSeedDatabase` | Limpa mapas, reinicializa e volta a semear |
+| RF-DB-07 | Reset para QA | `resetSeedDatabase` | Limpa tabelas e volta a semear |
 | RF-DB-08 | Procura por telefone normalizado | `user.findByEmailOrPhone` | Compara apenas os 9 dígitos nacionais |
-| RF-DB-09 | Reposição de stock centralizada | `order.updateStatus` | Qualquer cancelamento repõe stock uma vez |
+| RF-DB-09 | Reposição de stock centralizada | `order.updateStatus` | Qualquer cancelamento repõe stock uma vez, em transação |
 | RF-DB-10 | Reembolso centralizado | `order.updateStatus` | Qualquer ator que cancele gera o mesmo registo |
+| RF-DB-11 | Migrações versionadas | `prisma/migrations/*` | `prisma migrate deploy` em produção |
+| RF-DB-12 | Administrador inicial em produção | `scripts/create-admin.ts` | Só cria ADMIN a partir de env; recusa promover contas existentes de outro papel |
 
 ---
 
@@ -422,9 +424,22 @@ PENDING ──► APPROVED ──► SUSPENDED
 | RNF-SEC-10 | Limite de payload de server actions | `next.config.ts` → `serverActions.bodySizeLimit` | `12mb`, alinhado com o limite de 5 MB da receita + overhead |
 | RNF-SEC-11 | Limite de upload de receita | `placeOrderAction` | Máximo 5 MB; tipos MIME fechados |
 | RNF-SEC-12 | Erros não revelam existência de recursos alheios | `app/cart/success/page.tsx` | Encomenda de outro utente é tratada como “não encontrada” |
-| RNF-SEC-13 | Open redirect bloqueado | `app/auth/login/page.tsx` → `safeRedirect` | Só same-origin |
-| RNF-SEC-14 | QA não fica exposto por engano em produção | `proxy.ts`; `app/testing/page.tsx`; `assertQaAccess` | Testar com sessões de utente/farmácia e sem sessão |
+| RNF-SEC-13 | Open redirect bloqueado | `app/auth/login/LoginForm.tsx` → `safeRedirect` | Só same-origin |
+| RNF-SEC-14 | QA não fica exposto por engano em produção | `demoModeEnabled`; `proxy.ts`; `app/testing/page.tsx`; `assertQaAccess` | Sem `ALLOW_DEMO_SEED=true` a rota devolve 404 e as ações recusam |
 | RNF-SEC-15 | Dados sensíveis não saem no snapshot de QA | `app/actions/testing.ts` → `sanitizeUsers` | `passwordHash` não é incluído em `SafeUserSnapshot` |
+| RNF-SEC-16 | Credenciais de demonstração não entram em produção | `lib/auth/demoCredentials.ts`; `app/auth/login/page.tsx` | Sem `ALLOW_DEMO_SEED=true`, `getDemoCredentials()` devolve `null` e o painel não renderiza o preenchimento rápido |
+| RNF-SEC-17 | Rate limiting persistente por IP/identificador | `lib/security/rateLimit.ts`; `RateLimitBucket` | Janela fixa em PostgreSQL; sobrevive a reinícios e é partilhada entre instâncias |
+| RNF-SEC-18 | Resposta HTTP 429 em surtos | `proxy.ts` | POSTs a login/registo/checkout devolvem `429` com `Retry-After` acima do limite |
+| RNF-SEC-19 | Chaves de rate limiting sem PII | `hashRateLimitValue` | IPs e identificadores são guardados apenas como SHA-256 truncado |
+| RNF-SEC-20 | Bloqueio temporário com feedback | `app/actions/auth.ts`; `app/actions/customer.ts` | Mensagem “Demasiadas tentativas” e `retryAfterSeconds`; login bem-sucedido limpa o contador do identificador |
+| RNF-AUD-01 | Registo persistente de ações sensíveis | `lib/audit.ts`; `AuditLog` | Aprovação/rejeição/suspensão de farmácia, encomendas, reembolsos, validação de receita e impersonação QA ficam em `audit_logs` |
+| RNF-AUD-02 | Auditoria não quebra a operação | `writeAuditLog` | Falha de escrita é registada em log e a ação principal continua |
+| RNF-AUD-03 | Consulta e exportação pelo administrador | `app/dashboard/admin/audit` | Filtros por ação/entidade/texto, paginação e exportação CSV com BOM |
+| RNF-AUD-04 | Tentativas de acesso administrativo auditadas | `loginAdminAction` | `ADMIN_LOGIN_DENIED` com motivo e e-mail tentado, sem palavra-passe |
+| RNF-SEC-21 | Sessões versionadas e revogáveis | `SessionPayload.sessionVersion`; `getCurrentSession`; `proxy.ts` | Tokens de versões antigas são recusados mesmo com assinatura válida; conta inativa também perde acesso |
+| RNF-SEC-22 | Alteração de palavra-passe segura | `app/actions/security.ts`; `db.user.changePassword` | Exige palavra-passe atual, impede reutilização, valida força e revoga as outras sessões |
+| RNF-SEC-23 | Revogação manual de sessões | `revokeOtherSessionsAction` | Encerra todas as outras sessões e mantém o dispositivo atual ligado |
+| RNF-SEC-24 | Página de segurança para todos os papéis | `app/dashboard/security` | Utente, farmácia e administração gerem palavra-passe e sessões |
 
 ### 4.2 Privacidade e conformidade (`RNF-PRIV`)
 
@@ -436,6 +451,9 @@ PENDING ──► APPROVED ──► SUSPENDED
 | RNF-PRIV-04 | Trilho de auditoria das decisões | `trackingHistory`; `verifiedById`; `prescriptionValidatedBy` | Quem alterou, quando e porquê |
 | RNF-PRIV-05 | Conformidade MINSA/ARMED/OFA refletida no produto | `ComplianceAlertBanner.tsx`; textos de receita; `validatePharmacyRegistration` | Avisos legais e campos obrigatórios |
 | RNF-PRIV-06 | Notificações apenas para o telefone da encomenda | `dispatchOrderNotification` | `recipientPhone: order.customerPhone` |
+| RNF-PRIV-07 | Termos, Privacidade e Cookies publicados | `app/legal/layout.tsx`, `app/legal/terms`, `app/legal/privacy`, `app/legal/cookies` | Rodapé do site/marketplace/auth com ligações para `/legal/*` |
+| RNF-PRIV-08 | Consentimento obrigatório e versionado no registo | `app/actions/auth.ts`; `prisma/schema.prisma` → `termsAcceptedAt`, `termsVersion`; `lib/legal.ts` → `TERMS_VERSION` | Registo sem aceitação é recusado no servidor; versão guardada na conta |
+| RNF-PRIV-09 | Política de retenção e direitos do titular publicados | `app/legal/privacy/page.tsx`; `PRIVACY_EMAIL` | Prazos por categoria e canal para acesso/eliminação |
 
 ### 4.3 Desempenho e fiabilidade (`RNF-PERF` / `RNF-REL`)
 
@@ -448,12 +466,12 @@ PENDING ──► APPROVED ──► SUSPENDED
 | RNF-PERF-05 | Imagens com carregamento diferido | `ProductCard.tsx` | `loading="lazy"`, `decoding="async"`, dimensões explícitas |
 | RNF-PERF-06 | Leituras dinâmicas fora do build | `connection()` nas páginas/layouts | `app/marketplace`, `app/cart`, `app/orders`, dashboards, `/testing` |
 | RNF-PERF-07 | Rotas dependentes de sessão não são congeladas | `export const instant = false` | Layouts e páginas indicadas |
-| RNF-PERF-08 | Procura em memória eficiente | `Map` em `lib/db.ts` | `get`/`set` O(1); listas filtradas por iteração |
-| RNF-REL-01 | Seed não produz dados parciais | `ensureSeedData` | Promessa partilhada entre pedidos concorrentes |
-| RNF-REL-02 | Sem sobrevenda em pedidos concorrentes | `decrementStock` | Verificação e escrita síncronas |
-| RNF-REL-03 | Reembolso único | `order.updateStatus` | `!order.paymentDetails.refundedAt` antes de registar |
+| RNF-PERF-08 | Consultas indexadas na BD | `prisma/schema.prisma` | Índices por farmácia, estado, cliente e data |
+| RNF-REL-01 | Seed não corre em produção por engano | `prisma/seed.ts` | Exige `ALLOW_DEMO_SEED=true` fora de desenvolvimento |
+| RNF-REL-02 | Sem sobrevenda em pedidos concorrentes | `decrementStock` | `UPDATE ... WHERE stock >= quantity` atómico |
+| RNF-REL-03 | Reembolso único | `order.updateStatus` | Transação com lock `FOR UPDATE` e `!refundedAt` |
 | RNF-REL-04 | Notificações não quebram operações | `try/catch` em `order.create` e `updateStatus` | Falha de notificação é silenciosa |
-| RNF-REL-05 | Rollback multi-farmácia | `releaseReservedStock` | Reposição de todas as reservas |
+| RNF-REL-05 | Rollback multi-farmácia | `releaseReservedStock` | Reposição de todas as reservas via `incrementStock` |
 | RNF-REL-06 | Erros de UI recuperáveis | `app/error.tsx`, `app/global-error.tsx` | Botão de recuperação |
 | RNF-REL-07 | Datas de seed determinísticas | `SEED_REFERENCE_MS` | Build sem valores instáveis |
 
@@ -536,6 +554,11 @@ PENDING ──► APPROVED ──► SUSPENDED
 | RNF-OPS-04 | Build com Turbopack e Tailwind 4 | `next.config.ts` → `turbopack.rules`, `@tailwindcss/turbopack` |
 | RNF-OPS-05 | Cache Components ativado | `next.config.ts` → `cacheComponents: true` |
 | RNF-OPS-06 | Pré-carregamento parcial | `next.config.ts` → `partialPrefetching: true` |
+| RNF-OPS-07 | Health check operacional | `app/api/health/route.ts` → `200`/`503` com estado da BD e configuração |
+| RNF-OPS-08 | CI obrigatório | `.github/workflows/ci.yml` → migrações, seed de CI, tipos, lint, build e smoke |
+| RNF-OPS-09 | Logs de erro estruturados e sem PII | `instrumentation.ts` → JSON com redação de e-mail/telefone/UUID/números |
+| RNF-OPS-10 | Encaminhamento de erros para monitorização | `instrumentation.ts` → `ERROR_WEBHOOK_URL` opcional |
+| RNF-OPS-11 | Backup e restauro documentados | `scripts/backup-db.ts`, `scripts/restore-db.ts`, README → `pg_dump`/`pg_restore` |
 
 ---
 
@@ -566,7 +589,7 @@ A CasaFarma adota um **monólito modular server-first**, organizado por **camada
                                │
 ┌──────────────────────────────▼───────────────────────────────┐
 │ Dados                                                         │
-│ lib/db.ts — Map em globalThis, seed, transações de stock      │
+│ lib/db.ts — Prisma/PostgreSQL, seed, transações de stock    │
 └──────────────────────────────┬───────────────────────────────┘
                                │
 ┌──────────────────────────────▼───────────────────────────────┐
@@ -596,7 +619,7 @@ A CasaFarma adota um **monólito modular server-first**, organizado por **camada
 | Mutações | Server Actions | `placeOrderAction`, `updateOrderStatusAction` |
 | Confirmação/consulta | Server Component com `searchParams` | `app/cart/success/page.tsx` |
 
-**Por que `connection()`:** a base em memória não pode ser congelada no build; `connection()` opta por renderização por pedido antes de ler sessão/BD.
+**Por que `connection()`:** os dados vêm de PostgreSQL e não podem ser congelados no build; `connection()` opta por renderização por pedido antes de ler sessão/BD.
 
 **Por que `instant = false`:** evita que o Next tente pré-gerar shells estáticos para rotas cujo conteúdo depende de sessão.
 
@@ -665,16 +688,20 @@ OrdersManager (client)
     → revalidatePath
 ```
 
-### 5.5 Persistência híbrida
+### 5.5 Persistência PostgreSQL
 
-A implementação atual usa **armazenamento em memória**:
+A implementação usa **PostgreSQL através de Prisma**:
 
-- `Map` por entidade (`users`, `pharmacies`, `products`, `orders`).
-- Mapas guardados em `globalThis` para sobreviver a HMR e serem partilhados entre o proxy e o servidor de renderização.
-- Seed idempotente e concorrente-seguro.
-- Sem migrações, sem ORM em runtime e sem base externa.
+- Modelo em `prisma/schema.prisma` e migrações versionadas em `prisma/migrations/`.
+- Cliente singleton em `lib/db/client.ts`.
+- `lib/db.ts` mantém a interface pública (`db.user`, `db.pharmacyProfile`,
+  `db.product`, `db.order`) e converte linhas Prisma para tipos de domínio.
+- Seed idempotente em `lib/db/seed.ts`, desativado em produção.
+- Operações críticas (stock, cancelamento, reembolso) usam transações e
+  `UPDATE ... WHERE` para evitar sobrevenda e dupla reposição.
 
-**Consequência:** os dados reiniciam quando o processo termina. Para produção real é necessário substituir a camada de dados por uma base persistente, mantendo a mesma interface (`db.user`, `db.pharmacyProfile`, `db.product`, `db.order`).
+Em desenvolvimento local, `bun run db:dev` sobe um PostgreSQL embutido em
+`.pgdata`; em produção usa-se `DATABASE_URL` para um serviço gerido.
 
 ### 5.6 Segurança em profundidade
 
@@ -696,7 +723,7 @@ A implementação atual usa **armazenamento em memória**:
 | Next.js App Router | Server Components reduzem JS no cliente; Server Actions simplificam mutações; bom suporte a streaming | SPA React + API REST separada (mais superfície e mais código de transporte) |
 | Server Actions em vez de API Routes | Contratos tipados, menos boilerplate, revalidação integrada | Route Handlers para tudo (mais verboso) |
 | Monólito modular | Equipa pequena, domínio coeso, entrega rápida | Microsserviços (complexidade operacional desnecessária) |
-| Base em memória | Permite executar e testar sem infraestrutura; ideal para demonstração e QA | PostgreSQL/Prisma desde o início (melhor para produção, mas atrasa o protótipo) |
+| PostgreSQL/Prisma | Transações reais, integridade referencial, backups e escala multi-instância; adequado a dados financeiros e de saúde | Base em memória (perde dados e não escala) |
 | Design system próprio | Controlo total da identidade, acessibilidade e copy angolana | Biblioteca de componentes externa (peso e estilo difícil de alinhar) |
 | Tailwind 4 | Tokens no CSS, baixo runtime, consistência | CSS-in-JS (runtime extra) |
 | `lucide-react` | Ícones leves e consistentes | Emojis ou ícones bitmap |
@@ -881,7 +908,9 @@ Checklist ao criar UI:
 
 | Entidade | Interface | Campos principais |
 |---|---|---|
-| Utilizador | `DbUser` | `id`, `email`, `passwordHash`, `fullName`, `phone`, `nif`, `role`, `isActive`, timestamps |
+| Utilizador | `DbUser` | `id`, `email`, `passwordHash`, `fullName`, `phone`, `nif`, `role`, `isActive`, `notifySms`, `notifyWhatsapp`, `termsAcceptedAt/Version`, timestamps |
+| Endereço | `DbAddress` | `userId`, `label`, `province`, `municipality`, `districtOrBairro`, `street`, `buildingNumber`, `referencePoint`, `isDefault`, timestamps |
+| Zona de entrega | `DbDeliveryZone` | `id`, `name`, `province`, `municipalities`, `districts`, `baseFeeAOA`, `estimatedDeliveryTime`, `description`, `isActive`, `sortOrder` |
 | Farmácia | `DbPharmacyProfile` | `userId`, `tradeName`, `legalName`, `nif`, `alvaraComercialNumber/Url`, `licencaMinsaNumber/Url`, `responsavelTecnico`, `carteiraProfissional`, `statusVerificacao`, `rejectionReason`, `verifiedAt/By`, morada, contactos, `isOpen` |
 | Produto | `DbProduct` | `pharmacyId`, `name`, `activeIngredient`, `dosage`, `presentation`, `description`, `category`, `price`, `stock`, `requiresPrescription`, `imageUrl`, `isActive` |
 | Encomenda | `DbOrder` | `orderNumber`, `customerId/Name/Phone`, `pharmacyId`, `status`, dados de receita, valores, entrega, morada, pagamento, `trackingHistory`, `notificationsLog`, cancelamento, `items` |
@@ -907,7 +936,8 @@ Checklist ao criar UI:
 | Registo | ID | Credenciais / conteúdo |
 |---|---|---|
 | Admin | `admin-user-01` | `admin@casafarma.ao` / `AdminCasaFarma2026!` |
-| Utente | `customer-user-01` | `utente@casafarma.ao` / `Utente2026!` |
+| Utente | `customer-user-01` | `utente@casafarma.ao` / `Utente2026!` (2 moradas e preferências SMS/WhatsApp) |
+| Zonas de entrega | `delivery_zones` | 5 zonas oficiais de Luanda semeadas em PostgreSQL |
 | Farmácia aprovada | `pharm-owner-approved-01` / `pharm-profile-approved-01` | `central.luanda@casafarma.ao` / `Farmacia2026!` |
 | Farmácia pendente | `pharm-owner-pending-02` | Estado `PENDING` |
 | Encomendas | `ord-001` a `ord-004` | Estados e métodos de pagamento variados |
@@ -934,6 +964,11 @@ Checklist ao criar UI:
 | `app/error.tsx` | Limite de erro de rota | RF-SITE-04 |
 | `app/global-error.tsx` | Limite de erro global | RF-SITE-05 |
 | `app/not-found.tsx` | 404 | RF-SITE-03 |
+| `app/legal/layout.tsx` | Moldura comum dos documentos legais | RNF-PRIV-07 |
+| `app/legal/terms/page.tsx` | Termos e Condições | RNF-PRIV-07 |
+| `app/legal/privacy/page.tsx` | Política de Privacidade, retenção e direitos | RNF-PRIV-07/09 |
+| `app/legal/cookies/page.tsx` | Política de Cookies | RNF-PRIV-07 |
+| `lib/legal.ts` | Versão dos termos e contactos legais | RNF-PRIV-08 |
 | `app/actions/auth.ts` | Login, registo, homologação, logout | RF-AUT, RF-ADM-07/08/09 |
 | `app/actions/customer.ts` | Checkout, pagamento, cancelamento, consulta | RF-CHE, RF-PAG, RF-RX, RF-ORD |
 | `app/actions/pharmacy.ts` | Inventário, estados, validação de receita | RF-INV, RF-FORD, RF-RX |
@@ -954,7 +989,9 @@ Checklist ao criar UI:
 | `app/cart/success/page.tsx` | Confirmação e dados de pagamento | RF-CHE-17, RF-PAG-09 |
 | `app/orders/page.tsx` | Carregamento das encomendas do utente | RF-ORD-01 |
 | `app/orders/layout.tsx` | Navbar em pedidos | RF-NAV-07 |
-| `app/dashboard/customer/page.tsx` | Resumo e recentes do utente | RF-DCUS |
+| `app/dashboard/customer/page.tsx` | Resumo, atalhos de moradas e recentes do utente | RF-DCUS |
+| `app/dashboard/customer/profile/*` | Edição de perfil e preferências SMS/WhatsApp | V1-011, V1-014 |
+| `app/dashboard/customer/addresses/*` | Livro de endereços do utente | V1-012 |
 | `app/dashboard/pharmacy/page.tsx` | Carregamento e gate da farmácia | RF-RBAC-03/04/10 |
 | `app/dashboard/pharmacy/PharmacyDashboardClient.tsx` | Abas e contadores | RF-INV-01, RF-FORD-01 |
 | `app/dashboard/pharmacy/InventoryManager.tsx` | CRUD, pesquisa e paginação | RF-INV |
@@ -1056,14 +1093,14 @@ npx tsc --noEmit # verificação de tipos
 
 | Limitação | Impacto | Evolução recomendada |
 |---|---|---|
-| Dados apenas em memória | Reinício perde dados; não serve produção multi-instância | Substituir `lib/db.ts` por PostgreSQL/Prisma mantendo a interface |
+| Dados apenas em memória | **Resolvido**: PostgreSQL/Prisma com migrações e transações | V1-001 concluído; usar `db:deploy` em produção |
 | Pagamentos simulados | Não há liquidação real | Integrar EMIS/Multicaixa via API e webhooks |
 | Notificações simuladas | Não há envio real de SMS/WhatsApp | Integrar Unitel/Infobip/Twilio/WhatsApp Cloud API |
 | Receita em Data URL | Payload grande e sem retenção duradoura | Object storage com URLs assinados e retenção regulatória |
 | Sem testes E2E externos | Regressões visuais não são automatizadas | Adicionar Playwright para fluxos críticos |
 | Imagens externas fixas | Dependência de `images.unsplash.com` | Upload de imagem por produto com CDN |
-| Sem migrações | Sem versionamento de esquema | Adicionar migrações e seeds versionados |
-| Auditoria em memória | Logs perdem-se no reinício | Persistir eventos e exportar para observabilidade |
+| Sem log de auditoria persistente | **Resolvido**: `audit_logs` + ecrã de consulta/exportação | V1-006 concluído; definir retenção conforme política legal |
+| Documentos legais em texto provisório | Conteúdo jurídico por validar | Revisão por jurista e validação MINSA antes do lançamento; atualizar `TERMS_VERSION` |
 
 ---
 

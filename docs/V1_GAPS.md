@@ -3,7 +3,7 @@
 **Versão:** 1.0  
 **Data:** 8 de dezembro de 2026  
 **Documento relacionado:** [`docs/REQUISITOS.md`](./REQUISITOS.md)  
-**Estado atual:** protótipo funcional com dados em memória, pagamentos e notificações simulados.  
+**Estado atual:** protótipo funcional com persistência PostgreSQL; pagamentos, notificações e documentos ainda simulados.  
 **Definição de v1:** um utente real consegue descobrir, encomendar, pagar, receber e acompanhar um medicamento; uma farmácia real consegue gerir stock, encomendas e receitas; um administrador consegue auditar e resolver incidentes; a operação é persistente, segura e observável.
 
 ---
@@ -23,16 +23,16 @@
 
 | ID | Área | Lacuna | Critérios de aceitação | Pontos de implementação | Estado |
 |---|---|---|---|---|---|
-| V1-001 | Dados | Base em memória; dados perdem-se no restart/deploy | PostgreSQL em produção; migrações versionadas; seed idempotente; backup e restauro documentados; nenhuma rota depende de `Map` em runtime | `lib/db.ts`, `prisma/schema.prisma`, novo `prisma/migrations/*`, `.env` | Planeado |
+| V1-001 | Dados | Base em memória; dados perdem-se no restart/deploy | PostgreSQL em produção; migrações versionadas; seed idempotente; backup e restauro documentados; nenhuma rota depende de `Map` em runtime | `lib/db.ts`, `prisma/schema.prisma`, `prisma/migrations/*`, `.env` | **Concluído** |
 | V1-002 | Pagamentos | Apenas referências simuladas | Pelo menos um método real (Multicaixa/EMIS) com criação de pagamento, webhook assinado, idempotência, reconciliação e reembolso | `lib/payments/*`, novo `app/api/webhooks/payments/route.ts`, `app/actions/customer.ts` | Planeado |
 | V1-003 | Notificações | Templates gerados e registados, nunca enviados | Envio real por SMS/WhatsApp; opt-in; retry; registo de estado `SENT/FAILED`; nenhuma falha quebra a encomenda | `lib/notifications/*`, novo `lib/jobs/notifications.ts` | Planeado |
 | V1-004 | Documentos | Receita em Data URL; documentos de farmácia por URL | Object storage com URLs assinadas; upload real de alvará/licença/receita; limite e verificação de MIME; retenção configurável | `app/actions/customer.ts`, `app/actions/auth.ts`, novo `app/api/uploads/route.ts`, `lib/storage/*` | Planeado |
-| V1-005 | Autenticação | Sem verificação, recuperação ou revogação | Verificação de e-mail/telefone; recuperação de palavra-passe; alteração de palavra-passe; revogação de sessões; rate limit e lockout | `lib/auth/*`, novo `app/auth/forgot-password/page.tsx`, `app/auth/reset-password/page.tsx`, `app/dashboard/*/profile` | Planeado |
-| V1-006 | Auditoria | Histórico de encomenda existe; não há log imutável de ações administrativas | Log de aprovação/rejeição/suspensão, alterações de estado, reembolsos e impersonação QA; consulta e exportação pelo admin | `lib/db.ts`, `app/actions/auth.ts`, `app/actions/pharmacy.ts`, novo `app/dashboard/admin/audit` | Planeado |
-| V1-007 | Legal | Sem Termos, Privacidade, Cookies ou consentimento | Páginas legais publicadas; consentimento no registo; política de retenção; pedido de acesso/eliminação | novo `app/legal/*`, `app/auth/register/page.tsx`, `app/auth/register-pharmacy/page.tsx` | Planeado |
-| V1-008 | Operação | Sem CI, monitorização, health check ou backups | CI a correr lint/tsc/build/QA; health check; error tracking; logs estruturados; backup testado | `.github/workflows/*`, `instrumentation.ts`, novo `app/api/health/route.ts` | Planeado |
-| V1-009 | Segurança | Sem rate limiting em login/registo/checkout | Limite por IP/utilizador; resposta `429`; bloqueio temporário; logs de tentativas | novo `lib/security/rateLimit.ts`, `app/actions/auth.ts`, `app/actions/customer.ts` | Planeado |
-| V1-010 | Produção | Credenciais e dados de demonstração no seed | Produção sem contas demo; QA desativado ou isolado por ambiente; seed de produção separado | `lib/db.ts`, `app/actions/testing.ts`, `.env` | Planeado |
+| V1-005 | Autenticação | Sem verificação, recuperação ou revogação | Verificação de e-mail/telefone; recuperação de palavra-passe; alteração de palavra-passe; revogação de sessões; rate limit e lockout | `lib/auth/session.ts`, `app/actions/security.ts`, `app/dashboard/security` | **Parcial** — palavra-passe, lockout e revogação de sessões concluídos; verificação e recuperação dependem de fornecedor de e-mail/SMS |
+| V1-006 | Auditoria | Histórico de encomenda existe; não há log imutável de ações administrativas | Log de aprovação/rejeição/suspensão, alterações de estado, reembolsos e impersonação QA; consulta e exportação pelo admin | `lib/audit.ts`, `app/actions/auth.ts`, `app/actions/pharmacy.ts`, `app/actions/customer.ts`, `app/actions/testing.ts`, `app/dashboard/admin/audit` | **Concluído** |
+| V1-007 | Legal | Sem Termos, Privacidade, Cookies ou consentimento | Páginas legais publicadas; consentimento no registo; política de retenção; pedido de acesso/eliminação | `app/legal/*`, `lib/legal.ts`, `app/actions/auth.ts`, `app/auth/register/*`, `prisma/schema.prisma` | **Concluído** — Termos/Privacidade/Cookies, consentimento obrigatório com versão registada (`termsVersion`) e prazos de retenção publicados; textos a validar pelo jurídico/MINSA antes do lançamento |
+| V1-008 | Operação | Sem CI, monitorização, health check ou backups | CI a correr lint/tsc/build/QA; health check; error tracking; logs estruturados; backup testado | `.github/workflows/ci.yml`, `instrumentation.ts`, `app/api/health/route.ts`, `scripts/backup-db.ts`, `scripts/restore-db.ts` | **Parcial** — CI, health check, logs estruturados e scripts de backup concluídos; monitorização externa e teste de restauro dependem de infraestrutura |
+| V1-009 | Segurança | Sem rate limiting em login/registo/checkout | Limite por IP/utilizador; resposta 429; bloqueio temporário; logs de tentativas | `lib/security/rateLimit.ts`, `proxy.ts`, `app/actions/auth.ts`, `app/actions/customer.ts`, `prisma/schema.prisma` | **Concluído** |
+| V1-010 | Produção | Credenciais e dados de demonstração no seed | Produção sem contas demo; QA e preenchimento rápido desativados por omissão; administrador inicial criado por script próprio | `lib/auth/demoCredentials.ts`, `app/auth/login/page.tsx`, `app/actions/testing.ts`, `scripts/create-admin.ts`, `.env` | **Concluído** |
 
 ---
 
@@ -43,9 +43,9 @@
 | ID | Lacuna | Critérios de aceitação | Pontos de implementação | Estado |
 |---|---|---|---|---|
 | V1-011 | Sem edição de perfil | Utente edita nome, telefone e NIF; validação de telefone/NIF; sessão reemitida; feedback de sucesso | `app/dashboard/customer/profile/page.tsx`, `app/dashboard/customer/profile/ProfileForm.tsx`, `app/actions/profile.ts`, `lib/db.ts` | **Concluído** |
-| V1-012 | Sem livro de endereços | Criar/editar/eliminar morada; definir predefinida; checkout pré-preenchido | novo `lib/db.ts` (`DbAddress`), `app/actions/profile.ts`, `app/cart/page.tsx` | Planeado |
+| V1-012 | Sem livro de endereços | Criar/editar/eliminar morada; definir predefinida; checkout pré-preenchido | `lib/db.ts` (`DbAddress`), `app/actions/profile.ts`, `app/dashboard/customer/addresses/*`, `app/cart/*` | **Concluído** |
 | V1-013 | Sem histórico de receitas | Utente consulta receitas submetidas, estado de validação RT, motivo de rejeição e pré-visualização | `app/dashboard/customer/prescriptions/page.tsx`, `app/dashboard/customer/page.tsx` | **Concluído** |
-| V1-014 | Sem preferências de notificação | Opt-in por SMS/WhatsApp; estado visível | `DbUser`, `app/actions/profile.ts`, `lib/notifications/*` | Planeado |
+| V1-014 | Sem preferências de notificação | Opt-in por SMS/WhatsApp; estado visível | `DbUser`, `app/actions/profile.ts`, `app/dashboard/customer/profile/NotificationPreferencesForm.tsx`, `lib/notifications/*` | **Concluído** |
 
 ### 3.2 Farmácias
 
@@ -74,7 +74,7 @@
 | V1-025 | Sem gestão de utilizadores | Admin desativa/reativa contas e força reset de palavra-passe | novo `app/dashboard/admin/users`, `app/actions/admin.ts` | Planeado |
 | V1-026 | Sem relatórios | Exportar farmácias, encomendas e receitas em CSV/PDF por período | novo `app/dashboard/admin/reports`, `app/actions/admin.ts` | Planeado |
 | V1-027 | Sem configuração de taxas/comissões | Admin define taxa de entrega e comissão por farmácia | novo `lib/config/*`, `app/dashboard/admin/settings` | Planeado |
-| V1-028 | Sem log de auditoria consultável | Ver V1-006 | `app/dashboard/admin/audit` | Planeado |
+| V1-028 | Sem log de auditoria consultável | Ver V1-006 | `app/dashboard/admin/audit` | **Concluído** |
 
 ### 3.5 Experiência e suporte
 
@@ -131,7 +131,7 @@ V1-001, V1-005, V1-009, V1-004, V1-008, V1-010.
 V1-002, V1-003, V1-020, V1-023, V1-021/022.
 
 ### Marco C — Confiança e operação
-V1-015/016/017, V1-006/025/026, V1-007, V1-024/030.
+V1-015/016/017, V1-025/026, V1-007, V1-024/030.
 
 ### Marco D — Escala e retenção
 V1-029, V1-011/012/013/014, V1-031, P2.
@@ -147,6 +147,10 @@ V1-029, V1-011/012/013/014, V1-031, P2.
 | Página pública da farmácia | Concluído | `app/pharmacies/[pharmacyId]/page.tsx`, `app/pharmacies/layout.tsx`, `app/marketplace/[productId]/ProductDetailClient.tsx`, `components/marketplace/ProductCard.tsx` |
 | Perfil do utente com reemissão de sessão | Concluído | `app/dashboard/customer/profile/page.tsx`, `app/dashboard/customer/profile/ProfileForm.tsx`, `app/actions/profile.ts`, `lib/db.ts` |
 | Histórico de receitas do utente | Concluído | `app/dashboard/customer/prescriptions/page.tsx`, `app/dashboard/customer/page.tsx` |
+| Páginas legais e consentimento no registo | Concluído | `app/legal/*`, `lib/legal.ts`, `app/actions/auth.ts`, `app/auth/register/*`, `prisma/schema.prisma` |
+| Livro de endereços do utente | Concluído | `app/dashboard/customer/addresses/*`, `app/actions/profile.ts`, `app/cart/*`, `lib/db.ts` |
+| Preferências de notificação (SMS/WhatsApp) | Concluído | `app/dashboard/customer/profile/NotificationPreferencesForm.tsx`, `app/actions/profile.ts`, `lib/notifications/orderNotifications.ts` |
+| Dados mock e zonas logísticas na BD | Concluído | `prisma/schema.prisma` (`DeliveryZone`), `lib/db/seed.ts`, `lib/auth/demoCredentials.ts`, `app/testing/*`, `app/actions/testing.ts` |
 
 ### Critérios de aceitação do recibo
 
@@ -187,6 +191,17 @@ V1-029, V1-011/012/013/014, V1-031, P2.
 - [x] Estado vazio com ligação ao catálogo.
 - [x] Layout responsivo e sem emojis.
 
+### Critérios de aceitação das páginas legais e consentimento
+
+- [x] Termos, Privacidade e Cookies publicados em `/legal/*`, com versão e data.
+- [x] Rodapé do site, marketplace e autenticação liga aos três documentos.
+- [x] Registo de utente e de farmácia exige aceitação explícita.
+- [x] O servidor recusa registos sem aceitação, mesmo contornando o HTML.
+- [x] Conta guarda `termsAcceptedAt` e `termsVersion`; seed preenche dados antigos.
+- [x] Política de Privacidade descreve dados de saúde, retenção, partilha e direitos.
+- [x] Política de Cookies lista o cookie de sessão e o `localStorage` do carrinho.
+- [x] Layout responsivo, acessível e sem emojis.
+
 ---
 
 ## 8. Riscos e decisões pendentes
@@ -196,8 +211,8 @@ V1-029, V1-011/012/013/014, V1-031, P2.
 | Escolha do fornecedor de pagamentos (EMIS/MCX) | Bloqueia V1-002 | Definir contrato e sandbox |
 | Escolha do fornecedor SMS/WhatsApp | Bloqueia V1-003 | Definir Unitel/Infobip/Twilio |
 | Escolha do storage (S3/R2/GCS) | Bloqueia V1-004 | Definir bucket, região e retenção |
-| Migração para PostgreSQL | Bloqueia V1-001 | Alinhar schema Prisma com enums do runtime |
-| Política de retenção de receitas | Bloqueia V1-007 | Validar com MINSA/jurídico |
+| Migração para PostgreSQL | Resolvido em V1-001 | Schema alinhado, migração inicial aplicada e camada Prisma ativa |
+| Política de retenção de receitas | Prazos publicados na Política de Privacidade em V1-007 | Validar com MINSA/jurídico e ajustar se necessário |
 | Ambiente de QA em produção | Risco de abuso | Manter apenas ADMIN + auditoria |
 
 ### Limitações conhecidas registadas nesta iteração

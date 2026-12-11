@@ -60,7 +60,7 @@ interface Props {
 type MainTab = 'PERSONAS' | 'WORKFLOW' | 'QA_SUITE' | 'INSPECTOR';
 type InspectorSubTab = 'ORDERS' | 'PHARMACIES' | 'PRODUCTS' | 'USERS' | 'NOTIFICATIONS';
 
-const PERSONAS: {
+interface DerivedPersona {
   id: string;
   title: string;
   subtitle: string;
@@ -69,87 +69,110 @@ const PERSONAS: {
   portal: string;
   secondaryPortal: string;
   desc: string;
-}[] = [
-  {
-    id: 'utente@casafarma.ao',
-    title: 'Utente / consumidor',
-    subtitle: 'Manuel Domingos de Sousa',
-    badge: 'CUSTOMER',
-    tone: 'brand',
-    portal: '/marketplace',
-    secondaryPortal: '/orders',
-    desc: 'Pesquisa medicamentos, envia receitas médicas, paga via MCX Express e acompanha pedidos.',
-  },
-  {
-    id: 'central.luanda@casafarma.ao',
-    title: 'Farmácia aprovada (Luanda)',
-    subtitle: 'Farmácia Central de Luanda • Dra. Esperança',
-    badge: 'APPROVED',
-    tone: 'info',
-    portal: '/dashboard/pharmacy',
-    secondaryPortal: '/dashboard/pharmacy/products',
-    desc: 'Inventário ativo, pedidos recebidos, validação de receitas OFA e gestão de stock.',
-  },
-  {
-    id: 'talatona.saude@casafarma.ao',
-    title: 'Farmácia aprovada (Talatona)',
-    subtitle: 'Farmácia Talatona Saúde • Dr. Lucas',
-    badge: 'APPROVED',
-    tone: 'info',
-    portal: '/dashboard/pharmacy',
-    secondaryPortal: '/marketplace',
-    desc: 'Segunda farmácia aprovada para testar entregas e catálogos multi-vendedor.',
-  },
-  {
-    id: 'viana.vida@casafarma.ao',
-    title: 'Farmácia pendente (Viana)',
-    subtitle: 'Farmácia Viana Vida • Dr. António',
-    badge: 'PENDING',
-    tone: 'warning',
-    portal: '/dashboard/pharmacy/pending-approval',
-    secondaryPortal: '/dashboard/pharmacy',
-    desc: 'Testa bloqueio regulatório do proxy RBAC (redireciona para tela de conta em análise).',
-  },
-  {
-    id: 'huambo.bemestar@casafarma.ao',
-    title: 'Farmácia rejeitada (Huambo)',
-    subtitle: 'Farmácia Huambo Bem-Estar',
-    badge: 'REJECTED',
-    tone: 'danger',
-    portal: '/dashboard/pharmacy/pending-approval',
-    secondaryPortal: '/dashboard/pharmacy',
-    desc: 'Exibe o parecer de indeferimento sanitário e bloqueia operação comercial.',
-  },
-  {
-    id: 'admin@casafarma.ao',
-    title: 'Auditor MINSA / Admin',
-    subtitle: 'Dr. Auditor MINSA / CasaFarma',
-    badge: 'ADMIN',
-    tone: 'neutral',
-    portal: '/dashboard/admin',
-    secondaryPortal: '/dashboard/admin',
-    desc: 'Homologa/rejeita/suspende farmácias, inspeciona alvarás/MINSA e audita receitas.',
-  },
-];
+}
 
-const ALL_ROUTES = [
-  { label: 'Landing page', path: '/', role: 'Público' },
-  { label: 'Catálogo marketplace', path: '/marketplace', role: 'Público' },
-  { label: 'Detalhe produto (Coartem)', path: '/marketplace/prod-01', role: 'Público' },
-  { label: 'Carrinho & checkout', path: '/cart', role: 'Utente' },
-  { label: 'Meus pedidos (tracking)', path: '/orders', role: 'CUSTOMER' },
-  { label: 'Painel do utente', path: '/dashboard/customer', role: 'CUSTOMER' },
-  { label: 'Painel da farmácia', path: '/dashboard/pharmacy', role: 'PHARMACY (APPROVED)' },
-  {
-    label: 'Aviso conta em análise',
-    path: '/dashboard/pharmacy/pending-approval',
-    role: 'PHARMACY (PENDING)',
-  },
-  { label: 'Painel Admin MINSA', path: '/dashboard/admin', role: 'ADMIN' },
-  { label: 'Login multi-role', path: '/auth/login', role: 'Visitante' },
-  { label: 'Registo utente', path: '/auth/register', role: 'Visitante' },
-  { label: 'Credenciar farmácia', path: '/auth/register-pharmacy', role: 'Visitante' },
-];
+function buildPersonasFromSnapshot(snapshot: TestingSnapshot): DerivedPersona[] {
+  const pharmacyByUserId = new Map(snapshot.pharmacies.map((p) => [p.userId, p]));
+
+  return snapshot.users.map((user) => {
+    if (user.role === 'ADMIN') {
+      return {
+        id: user.email,
+        title: 'Auditor MINSA / Admin',
+        subtitle: user.fullName,
+        badge: 'ADMIN',
+        tone: 'neutral',
+        portal: '/dashboard/admin',
+        secondaryPortal: '/dashboard/admin/audit',
+        desc: 'Homologa, rejeita ou suspende farmácias, inspeciona alvarás/MINSA e audita receitas.',
+      };
+    }
+
+    if (user.role === 'PHARMACY_OWNER') {
+      const pharmacy = pharmacyByUserId.get(user.id);
+      const status = pharmacy?.statusVerificacao ?? 'PENDING';
+      const tone: BadgeTone =
+        status === 'APPROVED'
+          ? 'info'
+          : status === 'REJECTED' || status === 'SUSPENDED'
+            ? 'danger'
+            : 'warning';
+      const portal =
+        status === 'APPROVED' ? '/dashboard/pharmacy' : '/dashboard/pharmacy/pending-approval';
+
+      return {
+        id: user.email,
+        title: pharmacy ? `${pharmacy.tradeName} (${pharmacy.municipality})` : 'Farmácia sem perfil',
+        subtitle: `${user.fullName} • ${pharmacy?.carteiraProfissional ?? 'OFA'}`,
+        badge: status,
+        tone,
+        portal,
+        secondaryPortal: '/dashboard/pharmacy',
+        desc:
+          status === 'APPROVED'
+            ? 'Inventário ativo, pedidos recebidos, validação de receitas OFA e gestão de stock.'
+            : status === 'REJECTED'
+              ? `Perfil indeferido (${pharmacy?.rejectionReason || 'sem parecer'}); bloqueia operação comercial.`
+              : 'Testa bloqueio regulatório do proxy RBAC enquanto a conta aguarda homologação.',
+      };
+    }
+
+    return {
+      id: user.email,
+      title: 'Utente / consumidor',
+      subtitle: user.fullName,
+      badge: 'CUSTOMER',
+      tone: 'brand',
+      portal: '/marketplace',
+      secondaryPortal: '/orders',
+      desc: 'Pesquisa medicamentos, gere endereços, envia receitas e acompanha pedidos.',
+    };
+  });
+}
+
+function buildRoutesFromSnapshot(snapshot: TestingSnapshot) {
+  const firstActiveProduct = snapshot.products.find((p) => p.isActive);
+  const firstApprovedPharmacy = snapshot.pharmacies.find(
+    (p) => p.statusVerificacao === 'APPROVED'
+  );
+
+  return [
+    { label: 'Landing page', path: '/', role: 'Público' },
+    { label: 'Catálogo marketplace', path: '/marketplace', role: 'Público' },
+    ...(firstActiveProduct
+      ? [
+          {
+            label: `Detalhe (${firstActiveProduct.name})`,
+            path: `/marketplace/${firstActiveProduct.id}`,
+            role: 'Público',
+          },
+        ]
+      : []),
+    ...(firstApprovedPharmacy
+      ? [
+          {
+            label: `Página (${firstApprovedPharmacy.tradeName})`,
+            path: `/pharmacies/${firstApprovedPharmacy.id}`,
+            role: 'Público',
+          },
+        ]
+      : []),
+    { label: 'Carrinho & checkout', path: '/cart', role: 'Utente' },
+    { label: 'Meus pedidos (tracking)', path: '/orders', role: 'CUSTOMER' },
+    { label: 'Painel do utente', path: '/dashboard/customer', role: 'CUSTOMER' },
+    { label: 'Livro de endereços', path: '/dashboard/customer/addresses', role: 'CUSTOMER' },
+    { label: 'Painel da farmácia', path: '/dashboard/pharmacy', role: 'PHARMACY (APPROVED)' },
+    {
+      label: 'Aviso conta em análise',
+      path: '/dashboard/pharmacy/pending-approval',
+      role: 'PHARMACY (PENDING)',
+    },
+    { label: 'Painel Admin MINSA', path: '/dashboard/admin', role: 'ADMIN' },
+    { label: 'Login multi-role', path: '/auth/login', role: 'Visitante' },
+    { label: 'Registo utente', path: '/auth/register', role: 'Visitante' },
+    { label: 'Credenciar farmácia', path: '/auth/register-pharmacy', role: 'Visitante' },
+  ];
+}
 
 const MAIN_TABS: { id: MainTab; label: string; Icon: React.ElementType }[] = [
   { id: 'PERSONAS', label: 'Troca de papéis & rotas', Icon: Users },
@@ -178,13 +201,18 @@ export default function TestingDashboardClient({ initialSnapshot }: Props) {
   // Estado do gerador de pedidos de teste
   const [orderMode, setOrderMode] = useState<'OTC' | 'PRESCRIPTION'>('PRESCRIPTION');
   const [orderPayment, setOrderPayment] = useState<string>('MULTICAIXA_EXPRESS');
-  const [orderMunicipality, setOrderMunicipality] = useState<string>('Talatona');
+  const [orderMunicipality, setOrderMunicipality] = useState<string>(
+    initialSnapshot.deliveryZones[0]?.municipalities[0] ?? 'Talatona'
+  );
   const [orderDeliveryType, setOrderDeliveryType] = useState<'HOME_DELIVERY' | 'STORE_PICKUP'>(
     'HOME_DELIVERY'
   );
 
   // Resultados da Suite Automatizada QA
   const [qaResults, setQaResults] = useState<QaTestResult[] | null>(null);
+
+  const personas = buildPersonasFromSnapshot(snapshot);
+  const allRoutes = buildRoutesFromSnapshot(snapshot);
 
   const handleRefresh = async () => {
     setLoadingKey('refresh');
@@ -523,7 +551,7 @@ export default function TestingDashboardClient({ initialSnapshot }: Props) {
         {activeTab === 'PERSONAS' && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {PERSONAS.map((p) => {
+              {personas.map((p) => {
                 const isActive = snapshot.session?.email === p.id;
 
                 return (
@@ -586,7 +614,7 @@ export default function TestingDashboardClient({ initialSnapshot }: Props) {
                 </p>
               </div>
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-                {ALL_ROUTES.map((r) => (
+                {allRoutes.map((r) => (
                   <Link
                     key={r.path}
                     href={r.path}
@@ -653,10 +681,18 @@ export default function TestingDashboardClient({ initialSnapshot }: Props) {
                   value={orderMunicipality}
                   onChange={(e) => setOrderMunicipality(e.target.value)}
                 >
-                  <option value="Luanda Centro">Luanda Centro (1.000 Kz)</option>
-                  <option value="Talatona">Talatona (1.500 Kz)</option>
-                  <option value="Belas">Belas / Kilamba (2.000 Kz)</option>
-                  <option value="Viana">Viana / Zango (2.500 Kz)</option>
+                  {snapshot.deliveryZones.length > 0 ? (
+                    snapshot.deliveryZones.map((zone) => {
+                      const mun = zone.municipalities[0] ?? zone.name;
+                      return (
+                        <option key={zone.id} value={mun}>
+                          {zone.name} ({formatKz(zone.baseFeeAOA)})
+                        </option>
+                      );
+                    })
+                  ) : (
+                    <option value="Luanda">Luanda</option>
+                  )}
                 </Select>
 
                 <Select

@@ -4,8 +4,9 @@
 // ==============================================================================
 
 import { getTestingSnapshotAction } from '@/app/actions/testing';
+import { demoModeEnabled } from '@/lib/auth/demoCredentials';
 import { getCurrentSession } from '@/lib/auth/session';
-import { redirect } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import TestingDashboardClient from './TestingDashboardClient';
 
@@ -21,7 +22,11 @@ export default async function TestingPage() {
   await connection();
 
   // O Centro de QA expõe impersonação de perfis e reset da base de dados:
-  // exige sessão de administrador em qualquer ambiente.
+  // exige sessão de administrador e só existe em ambientes de demonstração.
+  if (!demoModeEnabled()) {
+    notFound();
+  }
+
   const session = await getCurrentSession();
   if (!session || session.role !== 'ADMIN') {
     redirect('/auth/login?redirect=/testing');
