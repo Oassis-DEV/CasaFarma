@@ -56,6 +56,18 @@ Abrir [http://localhost:3000](http://localhost:3000).
 | `bun run db:smoke` | Smoke test da camada de dados |
 | `bun run db:studio` | Prisma Studio |
 
+## Dados de demonstração e dados operacionais
+
+- **Runtime 100% PostgreSQL.** Páginas, painéis, checkout e QA leem utilizadores,
+  farmácias, produtos, encomendas, moradas e zonas de entrega de `db.*`; não há
+  arrays de produtos/encomendas/zones importados por componentes.
+- Os ficheiros `lib/db/seed.ts` e `lib/db/demoData.ts` são apenas a **semente**
+  inicial. Depois de `bun run db:seed`, alterações fazem-se na base de dados
+  (Prisma Studio, painel de QA ou SQL) e a aplicação reflete-as sem alterar código.
+- As taxas de entrega vivem em `delivery_zones`; `calculateDeliveryFee` exige as
+  zonas carregadas da BD e já não usa uma lista estática como fallback.
+- `bun run db:seed` é idempotente. `bun run db:reset` limpa e volta a semear.
+
 ## Produção
 
 ```bash

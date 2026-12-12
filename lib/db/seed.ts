@@ -1,7 +1,8 @@
 // ==============================================================================
 // CasaFarma — Dados de Demonstração (seed)
 // ==============================================================================
-// Este ficheiro é a única fonte de dados de demonstração. É usado por:
+// Este ficheiro, em conjunto com `demoData.ts`, é a única fonte de dados de
+// demonstração. É usado por:
 //   - `prisma/seed.ts` (setup explícito: `bun run db:seed`)
 //   - `resetSeedDatabase()` no painel de QA.
 //
@@ -11,7 +12,7 @@
 import type { Prisma } from '@prisma/client';
 import { hashPassword } from '@/lib/auth/crypto';
 import { TERMS_VERSION } from '@/lib/legal';
-import { LUANDA_DELIVERY_ZONES } from '@/lib/logistics/angolaDelivery';
+import { DEMO_DELIVERY_ZONES } from './demoData';
 import { prisma } from './client';
 import type { OrderTrackingStep } from './types';
 
@@ -162,7 +163,7 @@ export async function seedDatabase(): Promise<void> {
     });
   }
 
-  for (const [index, zone] of LUANDA_DELIVERY_ZONES.entries()) {
+  for (const [index, zone] of DEMO_DELIVERY_ZONES.entries()) {
     await prisma.deliveryZone.upsert({
       where: { id: zone.id },
       update: {

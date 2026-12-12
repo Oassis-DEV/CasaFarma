@@ -150,7 +150,8 @@ V1-029, V1-011/012/013/014, V1-031, P2.
 | Páginas legais e consentimento no registo | Concluído | `app/legal/*`, `lib/legal.ts`, `app/actions/auth.ts`, `app/auth/register/*`, `prisma/schema.prisma` |
 | Livro de endereços do utente | Concluído | `app/dashboard/customer/addresses/*`, `app/actions/profile.ts`, `app/cart/*`, `lib/db.ts` |
 | Preferências de notificação (SMS/WhatsApp) | Concluído | `app/dashboard/customer/profile/NotificationPreferencesForm.tsx`, `app/actions/profile.ts`, `lib/notifications/orderNotifications.ts` |
-| Dados mock e zonas logísticas na BD | Concluído | `prisma/schema.prisma` (`DeliveryZone`), `lib/db/seed.ts`, `lib/auth/demoCredentials.ts`, `app/testing/*`, `app/actions/testing.ts` |
+| Dados mock e zonas logísticas na BD | Concluído | `prisma/schema.prisma` (`DeliveryZone`), `lib/db/demoData.ts`, `lib/db/seed.ts`, `lib/auth/demoCredentials.ts`, `app/testing/*`, `app/actions/testing.ts` |
+| Revisão de design do painel do utente | Concluído | `app/dashboard/customer/page.tsx`, `app/globals.css` |
 
 ### Critérios de aceitação do recibo
 
@@ -201,6 +202,16 @@ V1-029, V1-011/012/013/014, V1-031, P2.
 - [x] Política de Privacidade descreve dados de saúde, retenção, partilha e direitos.
 - [x] Política de Cookies lista o cookie de sessão e o `localStorage` do carrinho.
 - [x] Layout responsivo, acessível e sem emojis.
+
+### Critérios de aceitação da revisão do painel do utente
+
+- [x] Link “Ver todas” com alvo de toque mínimo de 44×44 px.
+- [x] Texto “Em preparação” com contraste ≥ 4.5:1 (5.87:1).
+- [x] Ícones da navegação com tamanho e espessura uniformes (16 px / 1.75).
+- [x] Ícone de “Meus pedidos” trocado por lista (`ClipboardList`), mais reconhecível.
+- [x] Cartões de resumo passam a 2 colunas em tablet e 3 em desktop, sem sobreposição.
+- [x] Feedback de hover nos cartões de encomenda.
+- [x] Lighthouse de acessibilidade, boas práticas e SEO a 100.
 
 ---
 

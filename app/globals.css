@@ -26,14 +26,16 @@
   --color-brand-active: #06423d;
   --color-brand-tint: #e6f2f0;
 
-  --color-info: #0062cc;
-  --color-danger: #d70015;
-  --color-danger-hover: #b5000f;
-  --color-danger-active: #a50011;
+  /* Cores semânticas escuras o suficiente para cumprir WCAG AA (4.5:1)
+     quer sobre o fundo `surface` quer sobre o respetivo `tint` a 10%. */
+  --color-info: #0056b3;
+  --color-danger: #b00012;
+  --color-danger-hover: #93000f;
+  --color-danger-active: #7a000c;
   --color-danger-tint: #fdecee;
-  --color-success: #1e7b3a;
+  --color-success: #156d32;
   --color-success-tint: #e8f5ec;
-  --color-warning: #995f06;
+  --color-warning: #7a4a00;
   --color-warning-fill: #ff9f0a;
   --color-warning-tint: #fff4e0;
 

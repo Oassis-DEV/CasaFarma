@@ -9,6 +9,7 @@ import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import {
   ArrowRight,
+  ClipboardList,
   FileCheck2,
   LogOut,
   MapPin,
@@ -16,6 +17,7 @@ import {
   PackageCheck,
   ShieldCheck,
   ShoppingBag,
+  Store,
   User,
 } from 'lucide-react';
 import { getCurrentSession } from '@/lib/auth/session';
@@ -76,7 +78,7 @@ export default async function CustomerDashboardPage() {
               href="/orders"
               className={buttonClasses({ variant: 'secondary', className: 'gap-1.5 px-3' })}
             >
-              <Package size={16} aria-hidden />
+              <ClipboardList size={16} strokeWidth={1.75} aria-hidden />
               <span className="hidden sm:inline">Meus pedidos</span>
               <span className="flex h-5 min-w-5 items-center justify-center rounded-sm bg-brand px-1 text-xs font-bold text-surface">
                 {activeOrdersCount}
@@ -87,7 +89,7 @@ export default async function CustomerDashboardPage() {
               href="/dashboard/customer/addresses"
               className={buttonClasses({ variant: 'ghost', className: 'gap-1.5 px-3' })}
             >
-              <MapPin size={16} aria-hidden />
+              <MapPin size={16} strokeWidth={1.75} aria-hidden />
               <span className="hidden sm:inline">Moradas ({addressesCount})</span>
               <span className="sr-only sm:hidden">Moradas</span>
             </Link>
@@ -96,7 +98,7 @@ export default async function CustomerDashboardPage() {
               href="/dashboard/customer/profile"
               className={buttonClasses({ variant: 'ghost', className: 'gap-1.5 px-3' })}
             >
-              <User size={16} aria-hidden />
+              <User size={16} strokeWidth={1.75} aria-hidden />
               <span className="hidden sm:inline">Perfil</span>
               <span className="sr-only sm:hidden">Perfil</span>
             </Link>
@@ -105,21 +107,22 @@ export default async function CustomerDashboardPage() {
               href="/dashboard/security"
               className={buttonClasses({ variant: 'ghost', className: 'gap-1.5 px-3' })}
             >
-              <ShieldCheck size={16} aria-hidden />
+              <ShieldCheck size={16} strokeWidth={1.75} aria-hidden />
               <span className="hidden sm:inline">Segurança</span>
               <span className="sr-only sm:hidden">Segurança</span>
             </Link>
 
             <Link
               href="/marketplace"
-              className={buttonClasses({ variant: 'ghost', className: 'hidden px-3 sm:inline-flex' })}
+              className={buttonClasses({ variant: 'ghost', className: 'hidden gap-1.5 px-3 sm:inline-flex' })}
             >
+              <Store size={16} strokeWidth={1.75} aria-hidden />
               Catálogo
             </Link>
 
             <form action={logoutAction}>
               <Button type="submit" variant="ghost" className="gap-1.5 px-3">
-                <LogOut size={16} aria-hidden />
+                <LogOut size={16} strokeWidth={1.75} aria-hidden />
                 <span className="hidden sm:inline">Sair</span>
                 <span className="sr-only sm:hidden">Sair</span>
               </Button>
@@ -134,7 +137,7 @@ export default async function CustomerDashboardPage() {
           <div className="space-y-1.5">
             <span className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-brand">
               <User size={14} aria-hidden />
-              Utente cadastrado · Angola
+              Utente cadastrado
             </span>
             <h1 className="text-xl font-bold tracking-tight text-brand-active sm:text-2xl">
               Bem-vindo, {session.fullName}!
@@ -153,7 +156,7 @@ export default async function CustomerDashboardPage() {
                 className: 'gap-1.5',
               })}
             >
-              <Package size={16} aria-hidden />
+              <ClipboardList size={16} aria-hidden />
               Acompanhar pedidos
             </Link>
             <Link href="/marketplace" className={buttonClasses({ className: 'gap-1.5' })}>
@@ -164,7 +167,7 @@ export default async function CustomerDashboardPage() {
         </Card>
 
         {/* Resumo */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Link href="/orders" className="group">
             <Card className="h-full p-5 transition-colors group-hover:border-brand">
               <span className="flex items-center gap-1.5 text-sm text-text-muted">
@@ -195,7 +198,7 @@ export default async function CustomerDashboardPage() {
             </Card>
           </Link>
 
-          <Card className="p-5">
+          <Card className="p-5 sm:col-span-2 lg:col-span-1">
             <span className="flex items-center gap-1.5 text-sm text-text-muted">
               <PackageCheck size={16} aria-hidden />
               Pedidos entregues
@@ -215,7 +218,7 @@ export default async function CustomerDashboardPage() {
             </h2>
             <Link
               href="/orders"
-              className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-brand hover:underline"
+              className="-mr-2 inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-md px-2 text-sm font-medium text-brand transition-colors hover:bg-surface-alt hover:underline"
             >
               Ver todas ({customerOrders.length})
               <ArrowRight size={14} aria-hidden />
@@ -240,7 +243,7 @@ export default async function CustomerDashboardPage() {
                 <li key={order.id}>
                   <Link
                     href="/orders"
-                    className="flex flex-col justify-between gap-3 rounded-md border border-border bg-surface p-4 transition-colors hover:border-border-strong sm:flex-row sm:items-center"
+                    className="flex flex-col justify-between gap-3 rounded-md border border-border bg-surface p-4 transition-colors hover:border-border-strong hover:bg-surface-alt/60 sm:flex-row sm:items-center"
                   >
                     <div className="min-w-0 space-y-0.5">
                       <div className="flex flex-wrap items-center gap-2">

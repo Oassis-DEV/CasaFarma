@@ -238,6 +238,13 @@ export async function placeOrderAction(formData: FormData): Promise<PlaceOrderRe
 
   // 7. Cálculo logístico oficial de Angola por Município / Província (zonas da BD)
   const deliveryZones = await db.deliveryZone.listActive();
+  if (deliveryType === 'HOME_DELIVERY' && deliveryZones.length === 0) {
+    return {
+      success: false,
+      error:
+        'Não há zonas de entrega ativas. Contacte o apoio ou tente novamente mais tarde.',
+    };
+  }
   const deliveryCalc = calculateDeliveryFee(province, municipality, deliveryType, deliveryZones);
   const deliveryFee = deliveryCalc.fee;
 

@@ -172,7 +172,7 @@ Convenção de identificação: `RF-<MÓDULO>-<NÚMERO>`. Cada linha indica o fi
 
 | ID | Requisito | Implementação principal | Detalhe verificável |
 |---|---|---|---|
-| RF-LOG-01 | Zonas de Luanda com taxas próprias | `lib/logistics/angolaDelivery.ts` → `LUANDA_DELIVERY_ZONES` | Centro 1 000 Kz, Talatona 1 500 Kz, Belas 2 000 Kz, Viana 2 500 Kz, Cacuaco/Cazenga 2 200 Kz |
+| RF-LOG-01 | Zonas de Luanda com taxas próprias | tabela `delivery_zones`; seed `lib/db/demoData.ts`; `db.deliveryZone.listActive()` | Centro 1 000 Kz, Talatona 1 500 Kz, Belas 2 000 Kz, Viana 2 500 Kz, Cacuaco/Cazenga 2 200 Kz |
 | RF-LOG-02 | Cálculo por província/município | `angolaDelivery.ts` → `calculateDeliveryFee` | Procura município ou distrito dentro das zonas de Luanda |
 | RF-LOG-03 | Fallback para Luanda sem zona correspondente | `calculateDeliveryFee` | Taxa padrão de 1 500 Kz, prazo de 1 a 2 horas |
 | RF-LOG-04 | Taxa para as restantes províncias | `calculateDeliveryFee` | 3 500 Kz, prazo de 24 a 48 horas úteis |
@@ -490,7 +490,8 @@ PENDING ──► APPROVED ──► SUSPENDED
 | RNF-A11Y-09 | Movimento reduzido respeitado | `app/globals.css` | `prefers-reduced-motion` desativa animações |
 | RNF-A11Y-10 | Imagens com texto alternativo | `ProductCard.tsx`, `ProductDetailClient.tsx` | `alt` com nome, dosagem e apresentação |
 | RNF-A11Y-11 | Navegação por teclado | `Modal.tsx`; botões nativos; links | Sem `div` clicável onde existe `button`/`a` |
-| RNF-A11Y-12 | Alvos de toque mínimos | `Button.tsx`, filtros, navbar | `min-h-11` (44px) ou `h-12` (48px) |
+| RNF-A11Y-12 | Alvos de toque mínimos | `Button.tsx`, filtros, navbar, `dashboard/customer/page.tsx` | `min-h-11` (44px) ou `h-12` (48px) |
+| RNF-A11Y-13 | Contraste de texto ≥ 4.5:1 | `app/globals.css` → `--color-info/success/warning/danger` | Tokens escurecidos; Lighthouse 100; badge “Em preparação” 5.87:1 |
 
 ### 4.5 Design system e responsividade (`RNF-DS`)
 
@@ -861,7 +862,7 @@ Na farmácia, o equivalente é `getAuthenticatedApprovedPharmacy()` + comparaç�
 - **Quantidades:** `formatQuantity`.
 - **Telefones:** `normalizeAngolaPhone`.
 - **NIF:** `validateAngolaNIF`.
-- **Províncias:** `ANGOLA_PROVINCES` e `OTHER_PROVINCES`.
+- **Províncias:** `ANGOLA_PROVINCES` (lista de referência para formulários).
 - **Textos:** `pt-AO`, tratamento por “utente”, “farmácia”, “encomenda”, “balcão”.
 
 ### 6.9 Acessibilidade por omissão
