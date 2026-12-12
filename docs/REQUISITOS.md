@@ -439,7 +439,7 @@ PENDING ──► APPROVED ──► SUSPENDED
 | RNF-SEC-21 | Sessões versionadas e revogáveis | `SessionPayload.sessionVersion`; `getCurrentSession`; `proxy.ts` | Tokens de versões antigas são recusados mesmo com assinatura válida; conta inativa também perde acesso |
 | RNF-SEC-22 | Alteração de palavra-passe segura | `app/actions/security.ts`; `db.user.changePassword` | Exige palavra-passe atual, impede reutilização, valida força e revoga as outras sessões |
 | RNF-SEC-23 | Revogação manual de sessões | `revokeOtherSessionsAction` | Encerra todas as outras sessões e mantém o dispositivo atual ligado |
-| RNF-SEC-24 | Página de segurança para todos os papéis | `app/dashboard/security` | Utente, farmácia e administração gerem palavra-passe e sessões |
+| RNF-SEC-24 | Página de segurança para todos os papéis | `app/dashboard/security`, `app/dashboard/customer/profile` | Farmácia e administração gerem palavra-passe e sessões em rota própria; no utente a segurança está integrada no perfil |
 
 ### 4.2 Privacidade e conformidade (`RNF-PRIV`)
 

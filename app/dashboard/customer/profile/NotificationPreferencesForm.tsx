@@ -59,7 +59,7 @@ export default function NotificationPreferencesForm({
     <form onSubmit={handleSubmit} className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-0.5">
-          <h2 id="notificacoes" className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-ink">
+          <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-ink">
             <Bell size={16} className="text-brand" aria-hidden />
             Preferências de notificação
           </h2>

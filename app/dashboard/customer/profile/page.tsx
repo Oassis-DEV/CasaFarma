@@ -7,13 +7,14 @@ import React from 'react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
-import { ArrowLeft, ArrowRight, MapPin, ShieldCheck, User } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bell, MapPin, ShieldCheck, User } from 'lucide-react';
 import { getCurrentSession } from '@/lib/auth/session';
 import { db } from '@/lib/db';
 import { Alert } from '@/components/ui/Alert';
 import { buttonClasses } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { formatDate } from '@/lib/utils/format';
+import SecurityForm from '@/app/dashboard/security/SecurityForm';
 import NotificationPreferencesForm from './NotificationPreferencesForm';
 import ProfileForm from './ProfileForm';
 
@@ -70,7 +71,31 @@ export default async function CustomerProfilePage() {
           </p>
         </div>
 
-        <Card className="p-5 sm:p-6">
+        <nav aria-label="Secções do perfil" className="flex flex-wrap gap-2">
+          {[
+            { href: '#dados', label: 'Dados pessoais', Icon: User },
+            { href: '#seguranca', label: 'Segurança', Icon: ShieldCheck },
+            { href: '#notificacoes', label: 'Notificações', Icon: Bell },
+            { href: '#moradas', label: 'Moradas', Icon: MapPin },
+          ].map(({ href, label, Icon }) => (
+            <a
+              key={href}
+              href={href}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-sm font-medium text-brand transition-colors hover:bg-surface-alt"
+            >
+              <Icon size={16} strokeWidth={1.75} aria-hidden />
+              {label}
+            </a>
+          ))}
+        </nav>
+
+        <Card id="dados" className="scroll-mt-24 p-5 sm:p-6">
+          <div className="mb-4 flex items-center gap-2">
+            <User size={16} className="text-brand" aria-hidden />
+            <h2 className="text-sm font-bold uppercase tracking-wider text-ink">
+              Dados pessoais
+            </h2>
+          </div>
           <ProfileForm
             initialFullName={user.fullName}
             initialPhone={user.phone}
@@ -79,7 +104,20 @@ export default async function CustomerProfilePage() {
           />
         </Card>
 
-        <Card className="p-5 sm:p-6">
+        <Card id="seguranca" className="scroll-mt-24 p-5 sm:p-6">
+          <div className="mb-4 space-y-1">
+            <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-ink">
+              <ShieldCheck size={16} className="text-brand" aria-hidden />
+              Segurança
+            </h2>
+            <p className="text-sm leading-relaxed text-text-secondary">
+              Altere a palavra-passe e encerre sessões em dispositivos que já não utiliza.
+            </p>
+          </div>
+          <SecurityForm />
+        </Card>
+
+        <Card id="notificacoes" className="scroll-mt-24 p-5 sm:p-6">
           <NotificationPreferencesForm
             initialNotifySms={user.notifySms}
             initialNotifyWhatsapp={user.notifyWhatsapp}
@@ -87,7 +125,7 @@ export default async function CustomerProfilePage() {
           />
         </Card>
 
-        <Card className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center sm:p-6">
+        <Card id="moradas" className="scroll-mt-24 flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center sm:p-6">
           <div className="space-y-1">
             <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-ink">
               <MapPin size={16} className="text-brand" aria-hidden />

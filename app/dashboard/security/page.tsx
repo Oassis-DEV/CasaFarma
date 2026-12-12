@@ -40,6 +40,11 @@ export default async function SecurityPage() {
     redirect('/auth/login?redirect=/dashboard/security');
   }
 
+  // No utente, a segurança faz parte da área de perfil.
+  if (session.role === 'CUSTOMER') {
+    redirect('/dashboard/customer/profile#seguranca');
+  }
+
   const backHref = dashboardForRole(session.role);
 
   return (

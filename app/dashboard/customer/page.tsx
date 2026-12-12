@@ -15,7 +15,6 @@ import {
   MapPin,
   Package,
   PackageCheck,
-  ShieldCheck,
   ShoppingBag,
   Store,
   User,
@@ -101,15 +100,6 @@ export default async function CustomerDashboardPage() {
               <User size={16} strokeWidth={1.75} aria-hidden />
               <span className="hidden sm:inline">Perfil</span>
               <span className="sr-only sm:hidden">Perfil</span>
-            </Link>
-
-            <Link
-              href="/dashboard/security"
-              className={buttonClasses({ variant: 'ghost', className: 'gap-1.5 px-3' })}
-            >
-              <ShieldCheck size={16} strokeWidth={1.75} aria-hidden />
-              <span className="hidden sm:inline">Segurança</span>
-              <span className="sr-only sm:hidden">Segurança</span>
             </Link>
 
             <Link
