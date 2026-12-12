@@ -164,6 +164,9 @@ docs/                requisitos e backlog da v1
 
 - [`docs/REQUISITOS.md`](docs/REQUISITOS.md) — requisitos, arquitetura e padrões
 - [`docs/V1_GAPS.md`](docs/V1_GAPS.md) — backlog priorizado para a v1
+- [`docs/TESTING.md`](docs/TESTING.md) — plano de testes, QA e verificação da BD
+- [`docs/OPERATIONS.md`](docs/OPERATIONS.md) — deploy, migrações, backups e incidentes
+- [`docs/DEPLOY_FREE.md`](docs/DEPLOY_FREE.md) — demo grátis com GitHub + Vercel + Neon
 - [`prisma/README.md`](prisma/README.md) — modelo de dados e migrações
 
 ## Estado

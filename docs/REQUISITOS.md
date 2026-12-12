@@ -882,6 +882,8 @@ Checklist ao criar UI:
 
 ### 6.10 Testes e QA
 
+Plano completo em [`docs/TESTING.md`](./TESTING.md).
+
 - **Suite embutida:** `runAutomatedQaSuiteAction` cobre criptografia, validadores, conformidade, logística, pagamentos, RBAC, stock e notificações.
 - **QA manual:** personas, simulador E2E e inspetor de dados.
 - **Verificação de build:** `npx tsc --noEmit`, `npm run lint`, `npm run build`.
